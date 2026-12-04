@@ -1,0 +1,125 @@
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Welcome Gift of SPLORR!!</title>
+	<style>
+		html, body { margin: 0; height: 100%; background: #0b0b0b; }
+		body { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #777; font: 12px/1.4 monospace; }
+		canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
+		footer { margin-top: 6px; text-align: center; max-width: 95vw; }
+		footer a { color: #aaa; }
+		#log { position: fixed; left: 0; bottom: 0; margin: 0; color: #aaa; font: 12px monospace; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas" width="240" height="240"></canvas>
+	<footer>
+		Welcome Gift of SPLORR!! by TheGrumpyGameDev, for the Honest AI Jam. Code written by an AI agent (Claude Code) at the author's direction.<br>
+		Art: Urizen 1-bit tileset by vurmux (CC0). Text: DINOBYTE font by mby (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), unmodified, tinted when drawn.<br>
+		<a href="https://thegrumpygamedev.itch.io/">itch.io</a> · <a href="https://playdeezgames.github.io/oeuvre-of-splorr/">more games</a>
+	</footer>
+	<pre id="log"></pre>
+	<script src="odin.js"></script>
+	<script>
+		const cv = document.getElementById("canvas");
+		const g = cv.getContext("2d");
+		g.imageSmoothingEnabled = false;
+		const LW = cv.width, LH = cv.height;
+		// Whole-number zoom that fits the window above the footer.
+		function fit() {
+			const foot = document.querySelector("footer").offsetHeight + 12;
+			const k = Math.max(1, Math.floor(Math.min(innerWidth / LW, (innerHeight - foot) / LH)));
+			cv.style.width = LW * k + "px";
+			cv.style.height = LH * k + "px";
+		}
+		addEventListener("resize", fit);
+		fit();
+
+		const hex = (rgb) => "#" + (rgb & 0xffffff).toString(16).padStart(6, "0");
+
+		// Urizen sheet: black is opaque in the file, so knock it out; keep a brightened copy for dark tiles.
+		let sheet = null, brightSheet = null;
+		const raw = new Image();
+		raw.onload = () => {
+			const c = document.createElement("canvas");
+			c.width = raw.naturalWidth; c.height = raw.naturalHeight;
+			const cg = c.getContext("2d");
+			cg.drawImage(raw, 0, 0);
+			const img = cg.getImageData(0, 0, c.width, c.height);
+			const d = img.data;
+			for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] === 0) d[i + 3] = 0;
+			cg.putImageData(img, 0, 0);
+			sheet = c;
+			const b = document.createElement("canvas");
+			b.width = c.width; b.height = c.height;
+			for (let i = 0; i < d.length; i += 4) {
+				const m = Math.max(d[i], d[i + 1], d[i + 2]);
+				if (m > 0) { const k = 255 / m; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; }
+			}
+			b.getContext("2d").putImageData(img, 0, 0);
+			brightSheet = b;
+		};
+		raw.src = "tileset.png";
+
+		// DINOBYTE 6x8 sheet (16 by 16 glyphs, code page 437), one tinted copy per colour (a handful of colours).
+		const font = new Image();
+		let fontReady = false;
+		font.onload = () => { fontReady = true; };
+		font.src = "dbyte_1x.png";
+		const tinted = new Map();
+		function fontIn(rgb) {
+			let c = tinted.get(rgb);
+			if (!c) {
+				c = document.createElement("canvas");
+				c.width = font.naturalWidth; c.height = font.naturalHeight;
+				const cg = c.getContext("2d");
+				cg.drawImage(font, 0, 0);
+				cg.globalCompositeOperation = "source-in";
+				cg.fillStyle = hex(rgb);
+				cg.fillRect(0, 0, c.width, c.height);
+				tinted.set(rgb, c);
+			}
+			return c;
+		}
+		function glyph(code, x, y, rgb) {
+			if (!fontReady) return;
+			g.drawImage(fontIn(rgb), (code % 16) * 6, (code >> 4) * 8, 6, 8, x, y, 6, 8);
+		}
+
+		const memory = new odin.WasmMemoryInterface();
+		const imports = {
+			canvas: {
+				clear_screen: (rgb) => { g.fillStyle = hex(rgb); g.fillRect(0, 0, LW, LH); },
+				fill_rect: (x, y, w, h, rgb) => { g.fillStyle = hex(rgb); g.fillRect(x, y, w, h); },
+				draw_tile: (col, row, x, y, alpha, bright) => {
+					const s = bright ? brightSheet : sheet;
+					if (!s) return;
+					g.globalAlpha = alpha;
+					g.drawImage(s, col * 13 + 1, row * 13 + 1, 12, 12, x, y, 12, 12);
+					g.globalAlpha = 1;
+				},
+				draw_text: (x, y, ptr, n, rgb) => {
+					const bytes = memory.loadBytes(ptr, n);
+					for (let i = 0; i < n; i++) glyph(bytes[i], x + i * 6, y, rgb);
+				},
+				draw_glyph: (code, x, y, rgb) => glyph(code, x, y, rgb),
+			},
+		};
+		odin.runWasm("game.wasm", document.getElementById("log"), imports, memory);
+
+		// QA: index.html#seed=N&keys=... replays commands (u d l r move, . wait/hide, f drop, e enter).
+		const qa = new URLSearchParams(location.hash.slice(1));
+		if (qa.has("seed") || qa.has("keys")) {
+			const CMD = { u: 1, d: 2, l: 3, r: 4, ".": 5, f: 6, e: 7 };
+			const t = setInterval(() => {
+				if (!memory.exports || !memory.exports.qa_command) return;
+				clearInterval(t);
+				if (qa.has("seed")) memory.exports.qa_seed(parseInt(qa.get("seed"), 10) | 0);
+				for (const ch of qa.get("keys") || "") if (CMD[ch]) memory.exports.qa_command(CMD[ch]);
+			}, 20);
+		}
+	</script>
+</body>
+</html>

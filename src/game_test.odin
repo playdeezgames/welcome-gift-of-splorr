@@ -1,0 +1,257 @@
+#+build !js
+package main
+
+import "core:testing"
+
+// A game in play with nobody in town, the alien at `at`.
+empty_town :: proc(at: Pos, seed: u64 = 7) -> Game {
+	g: Game
+	new_game(&g, seed)
+	g.people_count = 0
+	g.phase = .Play
+	g.alien = at
+	return g
+}
+
+add_person :: proc(g: ^Game, at: Pos, mood: Mood = .Calm, timer := 0) -> ^Person {
+	g.people[g.people_count] = Person{pos = at, mood = mood, timer = timer}
+	g.people_count += 1
+	return &g.people[g.people_count - 1]
+}
+
+FAR :: Pos{0, 15} // a corner by a tree, out of everyone's sight
+
+@(test)
+town_map_is_well_formed :: proc(t: ^testing.T) {
+	alien_starts := 0
+	for row in TOWN {
+		testing.expect_value(t, len(row), W)
+		for ch in row {
+			switch ch {
+			case '.', '#', '%', 'T', '~', 'S', '*':
+			case 'A': alien_starts += 1
+			case: testing.expectf(t, false, "unknown map character %v", ch)
+			}
+		}
+	}
+	testing.expect_value(t, alien_starts, 1)
+	g: Game
+	new_game(&g, 1)
+	testing.expect(t, walkable(terrain_at(&g, g.alien)))
+	testing.expect_value(t, g.phase, Phase.Title)
+}
+
+@(test)
+townsfolk_spawn_apart_and_unseeing :: proc(t: ^testing.T) {
+	for seed in u64(1) ..= 50 {
+		g: Game
+		new_game(&g, seed)
+		testing.expect_value(t, g.people_count, PEOPLE)
+		for i in 0 ..< g.people_count {
+			p := g.people[i]
+			testing.expect(t, walkable(terrain_at(&g, p.pos)))
+			testing.expect(t, !can_see(&g, p.pos, g.alien))
+			testing.expect_value(t, person_at(&g, p.pos), i)
+		}
+	}
+}
+
+@(test)
+title_waits_for_a_key :: proc(t: ^testing.T) {
+	g: Game
+	new_game(&g, 3)
+	testing.expect(t, !command(&g, .None))
+	testing.expect(t, command(&g, .Up))
+	testing.expect_value(t, g.phase, Phase.Play)
+	testing.expect_value(t, g.turn, 0) // dismissing the title is not a turn
+}
+
+@(test)
+alien_moves_one_tile_per_press :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	testing.expect(t, command(&g, .Right))
+	testing.expect_value(t, g.alien, Pos{4, 8})
+	testing.expect_value(t, g.turn, 1)
+	testing.expect(t, command(&g, .Down))
+	testing.expect_value(t, g.alien, Pos{4, 9})
+}
+
+@(test)
+bumping_scenery_takes_no_turn :: proc(t: ^testing.T) {
+	g := empty_town({1, 7}) // the house at (0,8)-(1,9) is just below
+	testing.expect(t, !command(&g, .Down))
+	testing.expect_value(t, g.alien, Pos{1, 7})
+	testing.expect_value(t, g.turn, 0)
+	g.alien = {0, 0 + 2} // (0,2), map edge to the left
+	testing.expect(t, !command(&g, .Left))
+	testing.expect_value(t, g.turn, 0)
+}
+
+@(test)
+houses_block_line_of_sight :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	testing.expect(t, can_see(&g, {3, 8}, {5, 8}))   // open grass
+	testing.expect(t, !can_see(&g, {9, 10}, {12, 10})) // the houses at (10..11, 9..10) between
+	testing.expect(t, !can_see(&g, {3, 8}, {9, 8}))   // too far
+	testing.expect(t, can_see(&g, {10, 3}, {13, 3}))  // the pond does not block sight
+	testing.expect(t, !can_see(&g, {7, 6}, {7, 8}))   // a hedge at (7,7) does
+}
+
+@(test)
+being_seen_frightens_and_they_flee :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	p := add_person(&g, {5, 8})
+	command(&g, .Wait) // no cover at (3,8): you are just standing there
+	testing.expect_value(t, p.mood, Mood.Panicked)
+	testing.expect_value(t, p.panics, 1)
+	d := p.pos - g.alien
+	testing.expect(t, abs(d.x) + abs(d.y) >= 2) // ran, or at least did not come closer
+}
+
+@(test)
+panic_wears_off_out_of_sight :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	p := add_person(&g, {14, 3}, .Panicked, PANIC_TURNS)
+	for _ in 0 ..< PANIC_TURNS { command(&g, .Wait) }
+	testing.expect_value(t, p.mood, Mood.Calm)
+}
+
+@(test)
+walking_into_a_calm_person_welcomes_them :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	p := add_person(&g, {4, 8})
+	add_person(&g, {17, 1}) // someone else, so the day does not end in a picnic
+	command(&g, .Right)
+	testing.expect_value(t, p.mood, Mood.Welcomed)
+	testing.expect_value(t, g.basket, START_FRUIT - 1)
+	testing.expect_value(t, g.alien, Pos{3, 8}) // you do not walk through them
+	// once welcomed, seeing you does not frighten them
+	for _ in 0 ..< 5 { command(&g, .Wait) }
+	testing.expect_value(t, p.mood, Mood.Welcomed)
+}
+
+@(test)
+panicked_people_will_not_take_fruit :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	p := add_person(&g, {4, 8}, .Panicked, 3)
+	command(&g, .Right)
+	testing.expect(t, p.mood != .Welcomed)
+	testing.expect_value(t, g.basket, START_FRUIT)
+}
+
+@(test)
+hiding_by_a_hedge_keeps_you_unseen :: proc(t: ^testing.T) {
+	g := empty_town({7, 8}) // hedge just above at (7,7)
+	p := add_person(&g, {10, 8})
+	command(&g, .Wait)
+	testing.expect(t, g.hidden)
+	testing.expect_value(t, p.mood, Mood.Calm)
+	testing.expect_value(t, g.alien, Pos{7, 8}) // hiding is not moving
+	// stepping out of cover ends it
+	command(&g, .Down)
+	testing.expect(t, !g.hidden)
+}
+
+@(test)
+dropped_fruit_lures_and_calms :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	add_person(&g, {17, 1})
+	testing.expect(t, command(&g, .Drop))
+	testing.expect_value(t, g.basket, START_FRUIT - 1)
+	testing.expect_value(t, g.ground_count, 1)
+	testing.expect(t, !command(&g, .Drop)) // one fruit per tile, refused without a turn
+	g.alien = FAR
+	p := add_person(&g, {6, 8})
+	for _ in 0 ..< 3 { command(&g, .Wait) }
+	testing.expect_value(t, p.pos, Pos{3, 8})
+	testing.expect_value(t, p.mood, Mood.Calmer)
+	testing.expect_value(t, g.ground_count, 0)
+	// a calmer person can see you without panicking, and can be welcomed
+	g.alien = {3, 10}
+	g.people[1].pos = {3, 9}
+	command(&g, .Up)
+	testing.expect_value(t, g.people[1].mood, Mood.Welcomed)
+}
+
+@(test)
+panic_spreads_to_calm_neighbours :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	add_person(&g, {3, 8}, .Panicked, 5)
+	b := add_person(&g, {5, 8})
+	c := add_person(&g, {13, 8}) // too far to catch it
+	spread_panic(&g)
+	testing.expect_value(t, b.mood, Mood.Panicked)
+	testing.expect_value(t, b.timer, SPREAD_TURNS)
+	testing.expect_value(t, c.mood, Mood.Calm)
+}
+
+@(test)
+welcomed_neighbours_shorten_panic :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	a := add_person(&g, {3, 8}, .Panicked, 5)
+	add_person(&g, {4, 8}, .Welcomed)
+	spread_panic(&g)
+	testing.expect_value(t, a.timer, 4)
+}
+
+@(test)
+the_basket_spoils_and_ends_the_day :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	add_person(&g, {17, 1})
+	for _ in 0 ..< SPOIL_EVERY { command(&g, .Wait) }
+	testing.expect_value(t, g.basket, START_FRUIT - 1)
+	g.basket = 1
+	g.spoil_timer = 1
+	command(&g, .Wait)
+	testing.expect_value(t, g.phase, Phase.Over)
+	testing.expect(t, !g.picnic)
+	testing.expect(t, command(&g, .Confirm)) // another day
+	testing.expect_value(t, g.phase, Phase.Play)
+	testing.expect_value(t, g.basket, START_FRUIT)
+}
+
+@(test)
+welcoming_everyone_is_a_picnic :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	add_person(&g, {4, 8})
+	command(&g, .Right)
+	testing.expect_value(t, g.phase, Phase.Over)
+	testing.expect(t, g.picnic)
+}
+
+@(test)
+newspaper_counts_the_frightened_unwelcomed :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	add_person(&g, {3, 8}).panics = 2
+	w := add_person(&g, {5, 8}, .Welcomed)
+	w.panics = 1
+	add_person(&g, {7, 8})
+	testing.expect_value(t, newspaper_count(&g), 1)
+}
+
+// Random play on many seeds: nobody overlaps, everyone stays on walkable ground, numbers stay sane,
+// and every message fits the 40-character line.
+@(test)
+soak_random_play :: proc(t: ^testing.T) {
+	for seed in u64(1) ..= 40 {
+		g: Game
+		new_game(&g, seed)
+		r := seed * 7919
+		for _ in 0 ..< 600 {
+			r = r * 6364136223846793005 + 1442695040888963407
+			cmd := Command(1 + (r >> 33) % 7)
+			command(&g, cmd)
+			testing.expect(t, g.basket >= 0)
+			testing.expect(t, walkable(terrain_at(&g, g.alien)))
+			for i in 0 ..< g.people_count {
+				p := g.people[i]
+				testing.expect(t, walkable(terrain_at(&g, p.pos)))
+				testing.expect(t, p.pos != g.alien)
+				testing.expect_value(t, person_at(&g, p.pos), i)
+			}
+			for i in 0 ..< g.msg_count {
+				testing.expectf(t, g.msgs[i].len < MSG_LEN, "message too long: %q", msg_text(&g, i))
+			}
+		}
+	}
+}

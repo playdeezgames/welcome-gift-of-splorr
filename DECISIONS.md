@@ -10,3 +10,21 @@ Every design choice, dated, tagged with who made it. **[user]** is TheGrumpyGame
 - [user] Ending: a deadpan tally, plus a rare town picnic ending for welcoming everyone. (Took Claude's recommendation.)
 - [user] Tools are Hide and Drop fruit; pushable fences cut. (Took Claude's recommendation.)
 - [user] Repo `welcome-gift-of-splorr`, public on GitHub so it can use GitHub Pages.
+
+### Day 1 build (all [Claude], provisional until the user confirms)
+
+- [Claude] The town: a hand-drawn 20 by 16 map (`TOWN` in `src/game.odin`): seven 2-by-2 house blocks, hedge rows, scattered trees, a duck pond near the top middle, flowers, and the crashed saucer in the north-east with the alien starting beside it.
+- [Claude] 12 townsfolk, spawned at random each day, at least 6 steps from the alien and out of its sight.
+- [Claude] Sight: about 4.5 tiles (distance squared at most 20). Houses, hedges, trees and the saucer block it; the pond does not. No facing direction: they see all round.
+- [Claude] Seeing you panics a calm person at once, and they run that same turn. Running = step to the free tile that is the most walking steps from you.
+- [Claude] Panic lasts 6 turns after they stop seeing you (refreshed while they still can).
+- [Claude] Bumping a house, hedge, tree, the pond, the saucer or the map edge costs no turn (with a deadpan line). Bumping a panicked or already welcomed person does cost a turn.
+- [Claude] Hide: Space while orthogonally next to a hedge or tree (beside it, not inside it). You stay put and nobody can see you until your next action. Away from cover, Space just waits.
+- [Claude] Drop fruit (F): the fruit goes on your own tile, one per tile, from the basket. A calm person within 7 walking steps heads for it and eats it, becoming Calmer for 10 turns: they do not panic at the sight of you, and walking into them welcomes them.
+- [Claude] Panic spreads to a calm person within 2 tiles (Chebyshev) who can see a panicked one; the caught panic lasts 4 turns and spreads one ring per turn.
+- [Claude] Welcomed people calm neighbours: a panicked person with a welcomed person within 2 tiles loses an extra turn of panic each turn (the DESIGN placeholder). Welcomed people never panic again.
+- [Claude] Basket: 15 fruit; one spoils every 12 turns. The day ends the moment the basket is empty (fruit already dropped on the ground does not keep it going). Welcoming all 12 ends it at once in the picnic.
+- [Claude] Tally: "N of 12 accepted fruit. M called the newspaper.", where M is everyone frightened at least once today and not welcomed.
+- [Claude] Tiles (Urizen, CC0): alien (78,11) drawn brightened (the sheet's dark green vanished on the grass), saucer (84,4), cottages from row 33, hedge (18,9), tree (0,8), pond from row 41, flowers (0,10), dropped fruit is an orange (15,17) (a green apple hid on the grass), basket (20,36), townsfolk from columns 104+ in non-green colours (green is kept for the alien). Mood marks above heads: red "!" panicked, green note calmer, pink heart welcomed.
+- [Claude] Screen: a 240 by 240 canvas (16 px HUD, the 240 by 192 map, three 40-character message lines), shown at a whole-number zoom. DINOBYTE text, unmodified, tinted at draw time.
+- [Claude] Space or Enter starts another day from the tally. Esc menu, sound, touch, the saucer's help and the LootLocker feedback link are not built yet.

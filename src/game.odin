@@ -42,7 +42,15 @@ Person :: struct {
 	panics: int, // how many times they were frightened today
 }
 
-Phase :: enum u8 { Title, Play, Over }
+Phase :: enum u8 { Title, Play, Mob, Over }
+
+// The mob ending (the user's decision, December 5, 2026): once every townsperson who has not taken a fruit
+// has been frightened at least once today, they fetch pitchforks and torches. The sequence plays out in
+// `mob_step` calls (the page calls one every few frames; tests call them in a loop).
+Mob_Stage :: enum u8 { Gather, Stab, Burn }
+MOB_GATHER_MAX :: 30 // steps at most for the mob to close in
+MOB_STAB_STEPS :: 8
+MOB_BURN_STEPS :: 14
 
 Command :: enum u8 { None, Up, Down, Left, Right, Wait, Drop, Confirm }
 
@@ -65,6 +73,11 @@ Game :: struct {
 	spoil_timer:  int,
 	turn:         int,
 	picnic:       bool, // everyone welcomed
+	mob:          bool, // the mob ending happened (or is happening)
+	mob_stage:    Mob_Stage,
+	mob_ticks:    int,  // steps into the current stage
+	alien_dead:   bool,
+	saucer:       Pos,
 	rng:          u64,
 	msgs:         [MAX_MSGS]Msg,
 	msg_count:    int,
@@ -121,7 +134,7 @@ new_game :: proc(g: ^Game, seed: u64) {
 			case '%': t = .Hedge
 			case 'T': t = .Tree
 			case '~': t = .Water
-			case 'S': t = .Saucer
+			case 'S': t = .Saucer; g.saucer = {x, y}
 			case '*': t = .Flowers
 			case 'A': g.alien = {x, y}
 			}
@@ -267,6 +280,8 @@ command :: proc(g: ^Game, c: Command) -> bool {
 		say(g, "Hand out fruit. Be nice. Try not to")
 		say(g, "be seen.")
 		return true
+	case .Mob:
+		return false // nothing you do matters now
 	case .Over:
 		if c != .Confirm && c != .Wait { return false }
 		new_game(g, rng_next(g))
@@ -521,11 +536,91 @@ newspaper_count :: proc(g: ^Game) -> int {
 	return n
 }
 
+// Everyone who has not taken a fruit has been frightened at least once today (the user's pick of trigger).
+mob_ready :: proc(g: ^Game) -> bool {
+	angry := 0
+	for i in 0 ..< g.people_count {
+		p := g.people[i]
+		if p.mood == .Welcomed { continue }
+		if p.panics == 0 { return false }
+		angry += 1
+	}
+	return angry > 0
+}
+
+// How many joined the mob: everyone not welcomed.
+mob_count :: proc(g: ^Game) -> int { return g.people_count - welcomed_count(g) }
+
 check_end :: proc(g: ^Game) {
 	if g.people_count > 0 && welcomed_count(g) == g.people_count {
 		g.picnic = true
 		g.phase = .Over
+	} else if mob_ready(g) {
+		start_mob(g)
 	} else if g.basket <= 0 {
 		g.phase = .Over
 	}
+}
+
+start_mob :: proc(g: ^Game) {
+	g.phase = .Mob
+	g.mob = true
+	g.mob_stage = .Gather
+	g.mob_ticks = 0
+	g.hidden = false
+	g.msg_count = 0
+	say(g, "The townsfolk fetch pitchforks.")
+	say(g, "And torches. Lots of torches.")
+}
+
+// One beat of the mob sequence. Returns false once it is over.
+mob_step :: proc(g: ^Game) -> bool {
+	if g.phase != .Mob { return false }
+	g.mob_ticks += 1
+	switch g.mob_stage {
+	case .Gather:
+		from_alien: Dist
+		bfs(g, {g.alien}, &from_alien)
+		moved, waiting := false, 0
+		for i in 0 ..< g.people_count {
+			p := &g.people[i]
+			if p.mood == .Welcomed { continue }
+			here := from_alien[p.pos.y][p.pos.x]
+			if here == 1 { continue } // already within stabbing distance
+			waiting += 1
+			for d in DIRS {
+				q := p.pos + d
+				if !in_bounds(q) { continue }
+				dq := from_alien[q.y][q.x]
+				if dq >= 1 && (here < 0 || dq < here) && free_for_person(g, q) {
+					p.pos = q
+					moved = true
+					break
+				}
+			}
+		}
+		// Close in until everyone who can get there has, the crowd stops moving, or it takes too long.
+		if waiting == 0 || !moved || g.mob_ticks >= MOB_GATHER_MAX {
+			g.mob_stage = .Stab
+			g.mob_ticks = 0
+			g.msg_count = 0
+			say(g, "You hold out a fruit.")
+		}
+	case .Stab:
+		if g.mob_ticks == 3 { say(g, "Stab. Stab. Stab.") }
+		if g.mob_ticks >= MOB_STAB_STEPS {
+			g.alien_dead = true
+			g.mob_stage = .Burn
+			g.mob_ticks = 0
+			g.msg_count = 0
+			say(g, "Then they burn your saucer.")
+		}
+	case .Burn:
+		if g.mob_ticks == 6 { say(g, "Somebody toasts a marshmallow.") }
+		if g.mob_ticks >= MOB_BURN_STEPS {
+			g.phase = .Over
+			return false
+		}
+	}
+	return true
 }

@@ -1,6 +1,7 @@
 #+build !js
 package main
 
+import "core:fmt"
 import "core:testing"
 
 // A game in play with nobody in town, the alien at `at`.
@@ -241,6 +242,11 @@ soak_random_play :: proc(t: ^testing.T) {
 			r = r * 6364136223846793005 + 1442695040888963407
 			cmd := Command(1 + (r >> 33) % 7)
 			command(&g, cmd)
+			for steps := 0; g.phase == .Mob; steps += 1 {
+				mob_step(&g)
+				testing.expect(t, steps < 200)
+				if steps >= 200 { break }
+			}
 			testing.expect(t, g.basket >= 0)
 			testing.expect(t, walkable(terrain_at(&g, g.alien)))
 			for i in 0 ..< g.people_count {
@@ -272,4 +278,108 @@ pond_is_one_rectangle :: proc(t: ^testing.T) {
 	testing.expect(t, n > 0)
 	testing.expect_value(t, n, (x1 - x0 + 1) * (y1 - y0 + 1))
 	testing.expect(t, x1 > x0 && y1 > y0) // at least 2 by 2, so every piece has a partner
+}
+
+@(test)
+mob_forms_once_everyone_unwelcomed_was_scared :: proc(t: ^testing.T) {
+	g := empty_town({13, 10}) // open on all four sides, so the whole mob can reach you
+	add_person(&g, {17, 1}, .Welcomed) // welcomed people do not count and do not join
+	b := add_person(&g, {3, 8})
+	b.panics = 1
+	c := add_person(&g, {19, 13})
+	command(&g, .Wait)
+	testing.expect_value(t, g.phase, Phase.Play) // c has never been frightened
+	c.panics = 1
+	command(&g, .Wait)
+	testing.expect_value(t, g.phase, Phase.Mob)
+	testing.expect(t, g.mob)
+	testing.expect_value(t, mob_count(&g), 2)
+	testing.expect(t, !command(&g, .Up)) // nothing you do matters now
+	steps := 0
+	for mob_step(&g) {
+		steps += 1
+		if steps > 200 { break }
+	}
+	testing.expect(t, steps < 200)
+	testing.expect_value(t, g.phase, Phase.Over)
+	testing.expect(t, g.alien_dead)
+	testing.expect(t, !g.picnic)
+	// the mob closed in: everyone who joined ended up next to where the alien was
+	for i in 1 ..< g.people_count {
+		d := g.people[i].pos - g.alien
+		testing.expectf(t, abs(d.x) + abs(d.y) == 1, "mob member %d stopped at %v, alien at %v", i, g.people[i].pos, g.alien)
+	}
+	testing.expect(t, command(&g, .Confirm)) // another day
+	testing.expect(t, !g.mob && !g.alien_dead)
+}
+
+@(test)
+picnic_beats_the_mob :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	add_person(&g, {4, 8}).panics = 3
+	command(&g, .Right)
+	testing.expect(t, g.picnic)
+	testing.expect(t, !g.mob)
+}
+
+// How often the mob comes in play, and when. Two players: one presses random keys, one walks
+// straight at the nearest person who has not taken a fruit (the obvious way to try to greet them).
+@(test)
+mob_frequency_report :: proc(t: ^testing.T) {
+	Policy :: enum { Random, Greeter }
+	for policy in Policy {
+		DAYS :: 300
+		mobs, turn_sum, picnics, basket_out, welcomed_sum := 0, 0, 0, 0, 0
+		for seed in u64(1) ..= DAYS {
+			g: Game
+			new_game(&g, seed * 104729)
+			command(&g, .Confirm)
+			r := seed * 7919
+			for g.phase == .Play && g.turn < 1000 {
+				cmd: Command
+				switch policy {
+				case .Random:
+					r = r * 6364136223846793005 + 1442695040888963407
+					cmd = Command(1 + (r >> 33) % 6)
+				case .Greeter:
+					cmd = greeter_move(&g)
+				}
+				if !command(&g, cmd) { command(&g, .Wait) }
+			}
+			welcomed_sum += welcomed_count(&g)
+			if g.phase == .Mob { mobs += 1; turn_sum += g.turn }
+			else if g.picnic { picnics += 1 }
+			else { basket_out += 1 }
+		}
+		fmt.printfln("mob report, %v player, %d days: mob %d (%.0f%%, mean turn %.1f), picnic %d, basket ran out %d, welcomed %.2f a day",
+			policy, DAYS, mobs, 100.0 * f64(mobs) / DAYS, f64(turn_sum) / f64(max(mobs, 1)), picnics, basket_out, f64(welcomed_sum) / DAYS)
+		testing.expect(t, mobs > 0)
+	}
+}
+
+// Step toward the nearest unwelcomed townsperson (walking into them if adjacent).
+greeter_move :: proc(g: ^Game) -> Command {
+	from_alien: Dist
+	bfs(g, {g.alien}, &from_alien)
+	best, best_d := -1, 1 << 30
+	for i in 0 ..< g.people_count {
+		p := g.people[i]
+		if p.mood == .Welcomed { continue }
+		d := from_alien[p.pos.y][p.pos.x]
+		if d > 0 && d < best_d { best, best_d = i, d }
+	}
+	if best < 0 { return .Wait }
+	// walk back from the target along decreasing distance to find the first step
+	to_target: Dist
+	bfs(g, {g.people[best].pos}, &to_target)
+	cmds := [4]Command{.Up, .Right, .Down, .Left}
+	here := to_target[g.alien.y][g.alien.x]
+	for d, k in DIRS {
+		q := g.alien + d
+		if !in_bounds(q) { continue }
+		if q == g.people[best].pos { return cmds[k] }
+		dq := to_target[q.y][q.x]
+		if dq >= 0 && (here < 0 || dq < here) && person_at(g, q) < 0 { return cmds[k] }
+	}
+	return .Wait
 }

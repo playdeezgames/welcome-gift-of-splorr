@@ -69,9 +69,41 @@ qa_seed :: proc "c" (seed: i32) {
 @(export)
 step :: proc(dt: f64, c: runtime.Context) -> bool {
 	context = ctx
+	clock += dt
+	if game.phase == .Mob && !qa_hold {
+		mob_timer += dt
+		for mob_timer >= MOB_BEAT {
+			mob_timer -= MOB_BEAT
+			mob_step(&game)
+		}
+	} else {
+		mob_timer = 0
+	}
 	draw(&game)
 	free_all(context.temp_allocator)
 	return true
+}
+
+clock: f64     // seconds since load, for flicker
+mob_timer: f64
+MOB_BEAT :: 0.22 // seconds per mob_step
+
+qa_hold: bool // QA: freeze the mob sequence where qa_mob_to left it
+
+// QA only (screenshots): start the mob now, then play it up to a stage and beat (stage 3 = to the end).
+@(export)
+qa_mob_to :: proc "c" (stage, ticks: i32) {
+	context = ctx
+	qa_hold = true
+	if game.phase != .Mob && !game.mob {
+		for i in 0 ..< game.people_count { game.people[i].panics = max(game.people[i].panics, 1) }
+		start_mob(&game)
+	}
+	for _ in 0 ..< 500 {
+		if game.phase != .Mob { break }
+		if stage < 3 && i32(game.mob_stage) == stage && i32(game.mob_ticks) >= ticks { break }
+		mob_step(&game)
+	}
 }
 
 // --- drawing ---
@@ -86,6 +118,9 @@ GOLD    :: 0xffd75a
 
 // Tileset coordinates (Urizen 1-bit, CC0), written (col, row).
 T_ALIEN   :: [2]i32{78, 11}
+T_TORCH   :: [2]i32{10, 31}  // a brown torch (tools row)
+T_BROKEN  :: [2]i32{80, 37}  // a broken heart
+PITCHFORK_COL :: 111         // people column 111 hold a pitchfork, in every colour row
 T_SAUCER  :: [2]i32{84, 4}
 T_HEDGE   :: [2]i32{18, 9}
 T_TREE    :: [2]i32{0, 8}
@@ -119,6 +154,7 @@ draw :: proc(g: ^Game) {
 	switch g.phase {
 	case .Title: draw_title(g)
 	case .Play:  draw_play(g)
+	case .Mob:   draw_play(g)
 	case .Over:  draw_play(g); draw_over(g)
 	}
 }
@@ -182,9 +218,21 @@ draw_play :: proc(g: ^Game) {
 	for i in 0 ..< g.people_count {
 		p := g.people[i]
 		look := i32(p.look)
-		tile({PERSON_COLS[look % len(PERSON_COLS)], PERSON_ROWS[(look / 8) % len(PERSON_ROWS)]}, p.pos)
+		row := PERSON_ROWS[(look / 8) % len(PERSON_ROWS)]
 		gx := i32(p.pos.x * TILE + 7)
 		gy := i32(MAP_Y + p.pos.y * TILE - 3)
+		if g.mob && p.mood != .Welcomed {
+			// half carry pitchforks, half torches
+			if look % 2 == 0 {
+				tile({PITCHFORK_COL, row}, p.pos)
+			} else {
+				tile({PERSON_COLS[0], row}, p.pos)
+				draw_tile(T_TORCH.x, T_TORCH.y, i32(p.pos.x * TILE + 5), i32(MAP_Y + p.pos.y * TILE - 4), 1, true)
+				flame(i32(p.pos.x * TILE + 12), i32(MAP_Y + p.pos.y * TILE - 6), 3, i32(i) + i32(clock * 8))
+			}
+			continue
+		}
+		tile({PERSON_COLS[look % len(PERSON_COLS)], row}, p.pos)
 		switch p.mood {
 		case .Calm:
 		case .Panicked: draw_glyph('!', gx, gy, RED)
@@ -192,7 +240,8 @@ draw_play :: proc(g: ^Game) {
 		case .Welcomed: draw_glyph(3, gx, gy, PINK)   // heart
 		}
 	}
-	tile(T_ALIEN, g.alien, 0.4 if g.hidden else 1, true) // brightened: the sheet's dark green vanishes on grass
+	draw_alien(g)
+	if g.mob && (g.mob_stage == .Burn || g.alien_dead) { draw_fire(g) }
 
 	// HUD
 	draw_tile(T_BASKET.x, T_BASKET.y, 2, 2, 1, true)
@@ -206,8 +255,92 @@ draw_play :: proc(g: ^Game) {
 	for i in 0 ..< g.msg_count { text(2, base + i * 9, msg_text(g, i), INK) }
 }
 
+draw_alien :: proc(g: ^Game) {
+	ax := i32(g.alien.x * TILE)
+	ay := i32(MAP_Y + g.alien.y * TILE)
+	if g.alien_dead {
+		tile(T_ALIEN, g.alien, 0.35, true)
+		draw_tile(T_BROKEN.x, T_BROKEN.y, ax, ay - 10, 1, false)
+		return
+	}
+	if g.phase == .Mob && g.mob_stage == .Stab {
+		// cartoon stabbing: the alien jolts, little stars fly, "STAB!" pops up
+		jolt := i32(g.mob_ticks % 2) * 2 - 1
+		draw_tile(T_ALIEN.x, T_ALIEN.y, ax + jolt, ay, 1, true)
+		if g.mob_ticks % 2 == 0 {
+			draw_glyph(15, ax - 5, ay - 4, GOLD) // sun / star burst
+			draw_glyph(15, ax + 11, ay + 6, GOLD)
+		} else {
+			draw_glyph('*', ax + 10, ay - 5, GOLD)
+			draw_glyph('*', ax - 4, ay + 7, GOLD)
+		}
+		if g.mob_ticks >= 2 {
+			fill_rect(ax - 11, ay - 15, 34, 11, 0x000000)
+			text(int(ax) - 9, int(ay) - 13, "STAB!", RED)
+		}
+		return
+	}
+	tile(T_ALIEN, g.alien, 0.4 if g.hidden else 1, true) // brightened: the sheet's dark green vanishes on grass
+}
+
+// A little flame drawn pixel by pixel (the sheet has no plain fire). size is its height in pixels / 2.
+FLAME := [?]string{
+	"...#....",
+	"..##.#..",
+	"..###...",
+	".#####..",
+	".##o##.#",
+	"##ooo##.",
+	"##oyo###",
+	".#oyyo#.",
+	"..####..",
+}
+flame :: proc(x, y: i32, scale: i32, frame: i32) {
+	h := i32(len(FLAME))
+	sway := (frame / 2) % 2
+	for row, ry in FLAME {
+		for ch, rx in row {
+			c: i32
+			switch ch {
+			case '#': c = 0xff6a1a
+			case 'o': c = 0xffb030
+			case 'y': c = 0xfff080
+			case: continue
+			}
+			px := x + i32(rx) * scale / 3 + (sway if i32(ry) < h / 2 else 0)
+			py := y + i32(ry) * scale / 3
+			s := max(scale / 3, 1)
+			fill_rect(px, py, s, s, c)
+		}
+	}
+}
+
+// The saucer burning: big flames on it, smaller ones licking out around it.
+draw_fire :: proc(g: ^Game) {
+	sx := i32(g.saucer.x * TILE)
+	sy := i32(MAP_Y + g.saucer.y * TILE)
+	f := i32(clock * 10)
+	grow := g.mob_ticks if g.mob_stage == .Burn && !(g.phase == .Over) else MOB_BURN_STEPS
+	flame(sx + 1, sy - 6, 4, f)
+	if grow > 3 { flame(sx - 6, sy + 2, 3, f + 1); flame(sx + 9, sy + 1, 3, f + 2) }
+	if grow > 7 { flame(sx + 2, sy - 14, 3, f + 3); flame(sx - 2, sy + 8, 2, f) }
+}
+
 draw_over :: proc(g: ^Game) {
 	buf: [64]u8
+	if g.mob {
+		// lower down, so the burning saucer stays in view
+		fill_rect(18, 104, SCREEN_W - 36, 92, 0x101010)
+		fill_rect(18, 104, SCREEN_W - 36, 1, RED)
+		fill_rect(18, 195, SCREEN_W - 36, 1, RED)
+		centre(112, "WE CAME IN PEACE. PROBABLY.", GOLD)
+		centre(128, fmt.bprintf(buf[:], "%d of %d grabbed a pitchfork.", mob_count(g), g.people_count), INK)
+		centre(138, fmt.bprintf(buf[:], "%d of %d accepted fruit first.", welcomed_count(g), g.people_count), INK)
+		centre(148, "The saucer burned nicely.", INK)
+		centre(158, fmt.bprintf(buf[:], "You lasted %d turns.", g.turn), DIM)
+		centre(180, "Space or Enter: another day", DIM)
+		return
+	}
 	fill_rect(18, 64, SCREEN_W - 36, 96, 0x101010)
 	fill_rect(18, 64, SCREEN_W - 36, 1, DIM)
 	fill_rect(18, 159, SCREEN_W - 36, 1, DIM)

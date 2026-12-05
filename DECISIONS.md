@@ -33,3 +33,6 @@ Every design choice, dated, tagged with who made it. **[user]** is TheGrumpyGame
 
 - [user] Push to GitHub and turn on GitHub Pages; add the LootLocker feedback form ("do 1 and 2").
 - [Claude] The feedback form opens only from the "Send feedback" footer link, with no key: F already drops fruit, and every other key the game might want later (Esc menu, M mute) is better left free. The link stays hidden until the LootLocker key is filled in.
+- [user] The pond must be drawn with the right piece in each place (edges, corners, middle), not mixed at random.
+- [Claude] The pond becomes a 4 by 3 rectangle (was an irregular 10-tile blob), because the Urizen water set has no inner corners. Its middle mixes the plain and rippled middle pieces.
+- [Claude] Houses use only the six whole cottages of Urizen row 33 (columns 0, 1, 2, 6, 7, 8); columns 9 and 10 looked roofless or broken.

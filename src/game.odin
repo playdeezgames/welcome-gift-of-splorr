@@ -70,14 +70,15 @@ Game :: struct {
 	msg_count:    int,
 }
 
-// The town. '#' house, '%' hedge, 'T' tree, '~' pond, 'S' crashed saucer, '*' flowers, 'A' the alien's start.
+// The town. The pond must stay a rectangle: the Urizen water set has edges and outer corners but no inner corners.
+// '#' house, '%' hedge, 'T' tree, '~' pond, 'S' crashed saucer, '*' flowers, 'A' the alien's start.
 TOWN := [H]string{
 	"##...%%%%%....##..T.",
 	"##..........T.##....",
 	".....##...*......%%.",
-	"T....##...~~~.....%.",
+	"T....##...~~~~....%.",
 	"..%.......~~~~..S...",
-	"..%..T....~~~...A...",
+	"..%..T....~~~~..A...",
 	"..%............##..T",
 	"......%%%%.....##...",
 	"##.........*........",

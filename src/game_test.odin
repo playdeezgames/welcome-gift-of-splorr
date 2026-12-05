@@ -255,3 +255,21 @@ soak_random_play :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+// The Urizen water set (row 41) has edges and outer corners but no inner corners, so the pond must be one rectangle.
+@(test)
+pond_is_one_rectangle :: proc(t: ^testing.T) {
+	g: Game
+	new_game(&g, 1)
+	x0, y0, x1, y1, n := W, H, -1, -1, 0
+	for y in 0 ..< H {
+		for x in 0 ..< W {
+			if g.terrain[y][x] != .Water { continue }
+			x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+			n += 1
+		}
+	}
+	testing.expect(t, n > 0)
+	testing.expect_value(t, n, (x1 - x0 + 1) * (y1 - y0 + 1))
+	testing.expect(t, x1 > x0 && y1 > y0) // at least 2 by 2, so every piece has a partner
+}

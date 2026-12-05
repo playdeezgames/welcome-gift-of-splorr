@@ -93,8 +93,10 @@ T_FLOWERS :: [2]i32{0, 10}
 T_FRUIT   :: [2]i32{15, 17} // an orange (green would hide on the grass)
 T_BASKET  :: [2]i32{20, 36}
 T_TUFT    :: [2]i32{15, 5}
-HOUSE_COLS := [8]i32{0, 1, 2, 5, 6, 8, 9, 10} // row 33: red-orange cottages
-WATER_COLS := [4]i32{0, 1, 2, 5}              // row 41
+HOUSE_COLS := [6]i32{0, 1, 2, 6, 7, 8} // row 33: whole single-tile cottages (9 and 10 read as roofless or broken)
+// Row 41 is a 3x3 water set plus a second middle (checked pixel by pixel, December 5, 2026):
+// 0 top-left, 1 top, 2 top-right, 3 left, 4 middle with ripples, 5 right, 6 bottom-left, 7 bottom, 8 bottom-right, 9 plain middle.
+// No inner corners, so the pond is kept a rectangle (a test checks it).
 PERSON_ROWS := [6]i32{0, 2, 5, 7, 10, 11}  // columns 104+ are people in many colours; no green, green is the alien
 PERSON_COLS := [6]i32{104, 108, 112, 113, 115, 119}
 
@@ -147,6 +149,17 @@ draw_title :: proc(g: ^Game) {
 	centre(SCREEN_H - 18, fmt.bprintf(buf[:], "Press any key"), GOLD)
 }
 
+// Pick the pond piece from which of the four neighbours are also pond.
+water_tile :: proc(g: ^Game, p: Pos, v: i32) -> i32 {
+	wet :: proc(g: ^Game, q: Pos) -> bool { return in_bounds(q) && terrain_at(g, q) == .Water }
+	col := 1 // middle column of the 3x3
+	if !wet(g, p + {-1, 0}) { col = 0 } else if !wet(g, p + {1, 0}) { col = 2 }
+	row := 1
+	if !wet(g, p + {0, -1}) { row = 0 } else if !wet(g, p + {0, 1}) { row = 2 }
+	if row == 1 && col == 1 { return 4 if v % 3 == 0 else 9 } // ripples now and then
+	return i32(row * 3 + col)
+}
+
 draw_play :: proc(g: ^Game) {
 	buf: [64]u8
 	fill_rect(0, MAP_Y, SCREEN_W, H * TILE, GRASS)
@@ -160,7 +173,7 @@ draw_play :: proc(g: ^Game) {
 			case .House:   tile({HOUSE_COLS[v % len(HOUSE_COLS)], 33}, p)
 			case .Hedge:   tile(T_HEDGE, p)
 			case .Tree:    tile(T_TREE, p)
-			case .Water:   tile({WATER_COLS[v % len(WATER_COLS)], 41}, p, 1, true)
+			case .Water:   tile({water_tile(g, p, v), 41}, p, 1, true)
 			case .Saucer:  tile(T_SAUCER, p)
 			}
 		}

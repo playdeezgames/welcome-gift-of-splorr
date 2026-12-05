@@ -77,6 +77,7 @@ Game :: struct {
 	mob_stage:    Mob_Stage,
 	mob_ticks:    int,  // steps into the current stage
 	alien_dead:   bool,
+	mob_basket:   bool, // the mob came because the basket ran out, not because everyone was scared
 	saucer:       Pos,
 	rng:          u64,
 	msgs:         [MAX_MSGS]Msg,
@@ -526,8 +527,8 @@ welcomed_count :: proc(g: ^Game) -> int {
 	return n
 }
 
-// "Called the newspaper": frightened at least once today and never welcomed.
-newspaper_count :: proc(g: ^Game) -> int {
+// Frightened at least once today and never welcomed.
+frightened_count :: proc(g: ^Game) -> int {
 	n := 0
 	for i in 0 ..< g.people_count {
 		p := g.people[i]
@@ -558,7 +559,9 @@ check_end :: proc(g: ^Game) {
 	} else if mob_ready(g) {
 		start_mob(g)
 	} else if g.basket <= 0 {
-		g.phase = .Over
+		// The user's pick (December 5, 2026): an empty basket brings the mob anyway.
+		g.mob_basket = true
+		start_mob(g)
 	}
 }
 
@@ -569,6 +572,7 @@ start_mob :: proc(g: ^Game) {
 	g.mob_ticks = 0
 	g.hidden = false
 	g.msg_count = 0
+	if g.mob_basket { say(g, "The last fruit is gone. So is patience.") }
 	say(g, "The townsfolk fetch pitchforks.")
 	say(g, "And torches. Lots of torches.")
 }

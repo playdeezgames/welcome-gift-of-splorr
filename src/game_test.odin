@@ -204,6 +204,9 @@ the_basket_spoils_and_ends_the_day :: proc(t: ^testing.T) {
 	g.basket = 1
 	g.spoil_timer = 1
 	command(&g, .Wait)
+	testing.expect_value(t, g.phase, Phase.Mob) // an empty basket brings the mob, scared or not
+	testing.expect(t, g.mob_basket)
+	for i := 0; mob_step(&g) && i < 200; i += 1 {}
 	testing.expect_value(t, g.phase, Phase.Over)
 	testing.expect(t, !g.picnic)
 	testing.expect(t, command(&g, .Confirm)) // another day
@@ -221,13 +224,13 @@ welcoming_everyone_is_a_picnic :: proc(t: ^testing.T) {
 }
 
 @(test)
-newspaper_counts_the_frightened_unwelcomed :: proc(t: ^testing.T) {
+frightened_counts_the_frightened_unwelcomed :: proc(t: ^testing.T) {
 	g := empty_town(FAR)
 	add_person(&g, {3, 8}).panics = 2
 	w := add_person(&g, {5, 8}, .Welcomed)
 	w.panics = 1
 	add_person(&g, {7, 8})
-	testing.expect_value(t, newspaper_count(&g), 1)
+	testing.expect_value(t, frightened_count(&g), 1)
 }
 
 // Random play on many seeds: nobody overlaps, everyone stays on walkable ground, numbers stay sane,
@@ -347,13 +350,13 @@ mob_frequency_report :: proc(t: ^testing.T) {
 				if !command(&g, cmd) { command(&g, .Wait) }
 			}
 			welcomed_sum += welcomed_count(&g)
-			if g.phase == .Mob { mobs += 1; turn_sum += g.turn }
+			if g.phase == .Mob && !g.mob_basket { mobs += 1; turn_sum += g.turn }
+			else if g.phase == .Mob { basket_out += 1 }
 			else if g.picnic { picnics += 1 }
-			else { basket_out += 1 }
 		}
-		fmt.printfln("mob report, %v player, %d days: mob %d (%.0f%%, mean turn %.1f), picnic %d, basket ran out %d, welcomed %.2f a day",
-			policy, DAYS, mobs, 100.0 * f64(mobs) / DAYS, f64(turn_sum) / f64(max(mobs, 1)), picnics, basket_out, f64(welcomed_sum) / DAYS)
-		testing.expect(t, mobs > 0)
+		fmt.printfln("mob report, %v player, %d days: mob because everyone was scared %d (mean turn %.1f), mob because the basket ran out %d, picnic %d, other %d, welcomed %.2f a day",
+			policy, DAYS, mobs, f64(turn_sum) / f64(max(mobs, 1)), basket_out, picnics, DAYS - mobs - basket_out - picnics, f64(welcomed_sum) / DAYS)
+		testing.expect_value(t, mobs + basket_out + picnics, DAYS) // every day ends in the mob or the picnic
 	}
 }
 

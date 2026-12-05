@@ -334,26 +334,28 @@ draw_over :: proc(g: ^Game) {
 		fill_rect(18, 104, SCREEN_W - 36, 1, RED)
 		fill_rect(18, 195, SCREEN_W - 36, 1, RED)
 		centre(112, "WE CAME IN PEACE. PROBABLY.", GOLD)
-		centre(128, fmt.bprintf(buf[:], "%d of %d grabbed a pitchfork.", mob_count(g), g.people_count), INK)
-		centre(138, fmt.bprintf(buf[:], "%d of %d accepted fruit first.", welcomed_count(g), g.people_count), INK)
-		centre(148, "The saucer burned nicely.", INK)
-		centre(158, fmt.bprintf(buf[:], "You lasted %d turns.", g.turn), DIM)
-		centre(180, "Space or Enter: another day", DIM)
+		// at most 34 characters a line inside the panel
+		y := 122
+		if g.mob_basket {
+			centre(y, "The basket ran out first.", INK); y += 9
+		}
+		centre(y, fmt.bprintf(buf[:], "%d of %d grabbed a pitchfork.", mob_count(g), g.people_count), INK); y += 9
+		if g.mob_basket {
+			centre(y, fmt.bprintf(buf[:], "%d of %d had been frightened.", frightened_count(g), g.people_count), INK); y += 9
+		}
+		centre(y, fmt.bprintf(buf[:], "%d of %d accepted fruit first.", welcomed_count(g), g.people_count), INK); y += 9
+		centre(y, "The saucer burned nicely.", INK); y += 9
+		centre(y, fmt.bprintf(buf[:], "You lasted %d turns.", g.turn), DIM)
+		centre(184, "Space or Enter: another day", DIM)
 		return
 	}
+	// The only other ending is the picnic.
 	fill_rect(18, 64, SCREEN_W - 36, 96, 0x101010)
 	fill_rect(18, 64, SCREEN_W - 36, 1, DIM)
 	fill_rect(18, 159, SCREEN_W - 36, 1, DIM)
-	if g.picnic {
-		centre(74, "THE TOWN PICNIC", GOLD)
-		centre(90, "Everyone took a fruit.", INK)
-		centre(100, "Somebody brought potato salad.", INK)
-		centre(110, "You are, it seems, welcome.", INK)
-	} else {
-		centre(74, "THE DAY IS OVER", GOLD)
-		centre(90, fmt.bprintf(buf[:], "%d of %d accepted fruit.", welcomed_count(g), g.people_count), INK)
-		centre(100, fmt.bprintf(buf[:], "%d called the newspaper.", newspaper_count(g)), INK)
-		centre(110, "The basket is empty.", DIM)
-	}
+	centre(74, "THE TOWN PICNIC", GOLD)
+	centre(90, "Everyone took a fruit.", INK)
+	centre(100, "Somebody brought potato salad.", INK)
+	centre(110, "You are, it seems, welcome.", INK)
 	centre(140, "Space or Enter: another day", DIM)
 }

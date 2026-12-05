@@ -28,3 +28,8 @@ Every design choice, dated, tagged with who made it. **[user]** is TheGrumpyGame
 - [Claude] Tiles (Urizen, CC0): alien (78,11) drawn brightened (the sheet's dark green vanished on the grass), saucer (84,4), cottages from row 33, hedge (18,9), tree (0,8), pond from row 41, flowers (0,10), dropped fruit is an orange (15,17) (a green apple hid on the grass), basket (20,36), townsfolk from columns 104+ in non-green colours (green is kept for the alien). Mood marks above heads: red "!" panicked, green note calmer, pink heart welcomed.
 - [Claude] Screen: a 240 by 240 canvas (16 px HUD, the 240 by 192 map, three 40-character message lines), shown at a whole-number zoom. DINOBYTE text, unmodified, tinted at draw time.
 - [Claude] Space or Enter starts another day from the tally. Esc menu, sound, touch, the saucer's help and the LootLocker feedback link are not built yet.
+
+## December 5, 2026
+
+- [user] Push to GitHub and turn on GitHub Pages; add the LootLocker feedback form ("do 1 and 2").
+- [Claude] The feedback form opens only from the "Send feedback" footer link, with no key: F already drops fruit, and every other key the game might want later (Esc menu, M mute) is better left free. The link stays hidden until the LootLocker key is filled in.

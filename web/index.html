@@ -18,10 +18,27 @@
 	<footer>
 		Welcome Gift of SPLORR!! by TheGrumpyGameDev, for the Honest AI Jam. Code written by an AI agent (Claude Code) at the author's direction.<br>
 		Art: Urizen 1-bit tileset by vurmux (CC0). Text: DINOBYTE font by mby (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), unmodified, tinted when drawn.<br>
-		<a href="https://thegrumpygamedev.itch.io/">itch.io</a> · <a href="https://playdeezgames.github.io/oeuvre-of-splorr/">more games</a>
+		Feedback by LootLocker.<br>
+		<a href="#" id="feedback-link">Send feedback</a> · <a href="https://thegrumpygamedev.itch.io/">itch.io</a> · <a href="https://playdeezgames.github.io/oeuvre-of-splorr/">more games</a>
 	</footer>
 	<pre id="log"></pre>
 	<script src="odin.js"></script>
+	<script src="lootlocker.js"></script>
+	<script>
+		// Feedback through the shared SPLORR!! LootLocker kit (vault Tech/LootLocker.md), feedback only.
+		// PLACEHOLDERS: fill in the LootLocker game's API domain and game key once the console game exists.
+		// Until both are set, the "Send feedback" link stays hidden.
+		const LL_DOMAIN = ""; // e.g. "https://xxxxxxxx.api.lootlocker.com"
+		const LL_KEY = "";    // e.g. "dev_..."
+		const feedbackLink = document.getElementById("feedback-link");
+		if (LL_DOMAIN && LL_KEY) {
+			const ll = LootLocker({ domain: LL_DOMAIN, key: LL_KEY, version: "1.0.0", idKey: "welcome-gift-of-splorr-ll-player" });
+			const feedback = ll.feedbackDialog({ game: "Welcome Gift of SPLORR!!" });
+			feedbackLink.addEventListener("click", (e) => { e.preventDefault(); feedback.open(); });
+		} else {
+			feedbackLink.style.display = "none";
+		}
+	</script>
 	<script>
 		const cv = document.getElementById("canvas");
 		const g = cv.getContext("2d");

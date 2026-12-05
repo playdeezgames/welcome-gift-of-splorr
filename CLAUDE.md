@@ -14,6 +14,7 @@ Welcome Gift of SPLORR!!: the user's Honest AI Jam entry (itch.io, theme WE COME
 
 - Log every design choice in `DECISIONS.md` (dated, `[user]` or `[Claude]`; Claude's are provisional) and every AI mistake in `AI-WRONG.md`. Both feed the jam logbook.
 - Never `git push` without the user saying "push". Never ship to itch.io without the user's yes. Jam entries skip Coxswain.
-- Pages is planned (public repo); not enabled until the user says so.
+- GitHub Pages is live (enabled December 5, 2026): https://playdeezgames.github.io/welcome-gift-of-splorr/ serves `main` `/docs`. `tools/pages.sh` rebuilds `docs/` (tests, size build); commit it and push (only on the user's "push") to update the site.
+- The LootLocker feedback form is wired in `web/index.html` with the key and API domain as placeholders; the link stays hidden until they are filled in.
 - Text is DINOBYTE (never the ROM font 8x8); a message line is at most 40 characters.
 - Credits: Urizen tileset by vurmux (CC0); DINOBYTE font by mby (CC BY 4.0, credit and licence link required).

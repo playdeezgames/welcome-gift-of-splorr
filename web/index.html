@@ -26,10 +26,10 @@
 	<script src="lootlocker.js"></script>
 	<script>
 		// Feedback through the shared SPLORR!! LootLocker kit (vault Tech/LootLocker.md), feedback only.
-		// PLACEHOLDERS: fill in the LootLocker game's API domain and game key once the console game exists.
+		// Console game 109309: Guest Login on; CORS Pages, itch and http://localhost:8000; categories Suggestion, Bug, Other.
 		// Until both are set, the "Send feedback" link stays hidden.
-		const LL_DOMAIN = ""; // e.g. "https://xxxxxxxx.api.lootlocker.com"
-		const LL_KEY = "";    // e.g. "dev_..."
+		const LL_DOMAIN = "https://6b98qgr3.api.lootlocker.com"; // LootLocker game 109309 "Welcome Gift of SPLORR!!"
+		const LL_KEY = "dev_cca56b42eb65411784254fc7ac54541e";
 		const feedbackLink = document.getElementById("feedback-link");
 		if (LL_DOMAIN && LL_KEY) {
 			const ll = LootLocker({ domain: LL_DOMAIN, key: LL_KEY, version: "1.0.0", idKey: "welcome-gift-of-splorr-ll-player" });

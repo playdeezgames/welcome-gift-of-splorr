@@ -72,3 +72,4 @@ The user went through the day-1 [Claude] choices one at a time.
   - Broadcast: everyone within 6 tiles of the saucer panics, walls or not. "The saucer broadcasts: WE COME IN PEACE."
 - [Claude] Welcomed people are never grabbed and never panic at the saucer. Anyone it frightens counts as scared for the mob (the trigger is "everyone scared"); hiding protects only the alien, and the help never targets the alien.
 - [Claude] Drawn as a dotted gold beam from the saucer with a glow where the person stood and a ring where they landed, or three pink rings of sound and some music notes.
+- [user] The saucer's 2-turn warning stays as flavour: the countdown just builds dread, and nothing the player does changes what the saucer does (against Claude's recommendation to centre the help on the alien so moving off would matter).

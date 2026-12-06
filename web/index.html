@@ -11,13 +11,35 @@
 		footer { margin-top: 6px; text-align: center; max-width: 95vw; }
 		footer a { color: #aaa; }
 		#log { position: fixed; left: 0; bottom: 0; margin: 0; color: #aaa; font: 12px monospace; }
+		/* touch pad: shown only on touch screens */
+		#pad { display: none; width: 100%; max-width: 480px; justify-content: space-between; align-items: center; padding: 8px 12px; box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; }
+		body.touch #pad { display: flex; }
+		body.touch, body.touch canvas { touch-action: none; }
+		#pad button { font: 14px monospace; color: #e8e0c0; background: #1b1b1b; border: 1px solid #444; border-radius: 8px; touch-action: none; -webkit-tap-highlight-color: transparent; }
+		#pad button:active, #pad button.down { background: #3a3420; border-color: #ffd75a; }
+		#dpad { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 4px; }
+		#dpad button { font-size: 20px; }
+		#acts { display: grid; grid-template-columns: 84px; gap: 8px; }
+		#acts button { height: 48px; }
 	</style>
 </head>
 <body>
 	<canvas id="canvas" width="240" height="240"></canvas>
+	<div id="pad">
+		<div id="dpad">
+			<span></span><button data-k="1" aria-label="up">&#9650;</button><span></span>
+			<button data-k="3" aria-label="left">&#9664;</button><button data-k="7" aria-label="enter">OK</button><button data-k="4" aria-label="right">&#9654;</button>
+			<span></span><button data-k="2" aria-label="down">&#9660;</button><span></span>
+		</div>
+		<div id="acts">
+			<button data-k="5">Hide/wait</button>
+			<button data-k="6">Drop fruit</button>
+			<button data-k="8">Menu</button>
+		</div>
+	</div>
 	<footer>
 		Welcome Gift of SPLORR!! by TheGrumpyGameDev, for the Honest AI Jam. Code written by an AI agent (Claude Code) at the author's direction.<br>
-		Art: Urizen 1-bit tileset by vurmux (CC0). Text: DINOBYTE font by mby (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), unmodified, tinted when drawn.<br>
+		Art: Urizen 1-bit tileset by vurmux (CC0). Text: DINOBYTE font by mby (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), unmodified, tinted when drawn. Sound effects made by the AI agent with the Anvil of SPLORR!! (M mutes).<br>
 		Feedback by LootLocker.<br>
 		<a href="#" id="feedback-link">Send feedback</a> · <a href="https://thegrumpygamedev.itch.io/">itch.io</a> · <a href="https://playdeezgames.github.io/oeuvre-of-splorr/">more games</a>
 	</footer>
@@ -44,10 +66,14 @@
 		const g = cv.getContext("2d");
 		g.imageSmoothingEnabled = false;
 		const LW = cv.width, LH = cv.height;
-		// Whole-number zoom that fits the window above the footer.
+		// Touch screens get the on-screen pad.
+		const touchy = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+		if (touchy) document.body.classList.add("touch");
+		// Whole-number zoom in device pixels (so it stays crisp on phones too) that fits above the footer and pad.
 		function fit() {
-			const foot = document.querySelector("footer").offsetHeight + 12;
-			const k = Math.max(1, Math.floor(Math.min(innerWidth / LW, (innerHeight - foot) / LH)));
+			const below = document.querySelector("footer").offsetHeight + document.getElementById("pad").offsetHeight + 12;
+			const dpr = window.devicePixelRatio || 1;
+			const k = Math.max(1, Math.floor(Math.min(innerWidth / LW, (innerHeight - below) / LH) * dpr)) / dpr;
 			cv.style.width = LW * k + "px";
 			cv.style.height = LH * k + "px";
 		}
@@ -105,6 +131,32 @@
 			g.drawImage(fontIn(rgb), (code % 16) * 6, (code >> 4) * 8, 6, 8, x, y, 6, 8);
 		}
 
+		// Sound: WAVs made with the Anvil (tools/sounds.txt). Order matches the Sound enum in src/game.odin.
+		const SOUND_FILES = ["welcome", "panic", "fire", "bump", "drop", "eat", "stare", "warn", "beam", "broadcast", "spoil", "mob", "stab", "picnic", "menu"];
+		let actx = null;
+		const buffers = [];
+		function unlock() {
+			if (actx) { if (actx.state === "suspended") actx.resume(); return; }
+			const AC = window.AudioContext || window.webkitAudioContext;
+			if (!AC) return;
+			actx = new AC();
+			SOUND_FILES.forEach((name, i) => {
+				fetch("sfx/" + name + ".wav").then(r => r.arrayBuffer()).then(b => actx.decodeAudioData(b)).then(buf => { buffers[i] = buf; }).catch(() => {});
+			});
+		}
+		addEventListener("keydown", unlock);
+		addEventListener("pointerdown", unlock);
+		function playSound(id) {
+			if (!actx || !buffers[id]) return;
+			const src = actx.createBufferSource();
+			const gain = actx.createGain();
+			gain.gain.value = 0.3;
+			src.buffer = buffers[id];
+			src.connect(gain).connect(actx.destination);
+			src.start();
+		}
+		const MUTE_KEY = "welcome-gift-of-splorr-muted";
+
 		const memory = new odin.WasmMemoryInterface();
 		const imports = {
 			canvas: {
@@ -122,13 +174,43 @@
 					for (let i = 0; i < n; i++) glyph(bytes[i], x + i * 6, y, rgb);
 				},
 				draw_glyph: (code, x, y, rgb) => glyph(code, x, y, rgb),
+				play_sound: (id) => playSound(id),
+				store_muted: (m) => { try { localStorage.setItem(MUTE_KEY, m ? "1" : "0"); } catch (e) {} },
 			},
 		};
 		odin.runWasm("game.wasm", document.getElementById("log"), imports, memory);
 
+		// Once the game is up: restore the mute setting.
+		const ready = setInterval(() => {
+			if (!memory.exports || !memory.exports.touch_key) return;
+			clearInterval(ready);
+			let m = false;
+			try { m = localStorage.getItem(MUTE_KEY) === "1"; } catch (e) {}
+			memory.exports.set_muted(m);
+		}, 20);
+		// The touch pad: each button is one key press.
+		for (const b of document.querySelectorAll("#pad button")) {
+			b.addEventListener("pointerdown", (e) => {
+				e.preventDefault();
+				unlock();
+				b.classList.add("down");
+				if (memory.exports && memory.exports.touch_key) memory.exports.touch_key(parseInt(b.dataset.k, 10));
+			});
+			const up = () => b.classList.remove("down");
+			b.addEventListener("pointerup", up);
+			b.addEventListener("pointercancel", up);
+			b.addEventListener("pointerleave", up);
+		}
+		// Tapping the picture is Enter (start, next day, pick in the menu).
+		cv.addEventListener("pointerdown", (e) => {
+			if (e.pointerType === "mouse") return;
+			e.preventDefault();
+			if (memory.exports && memory.exports.touch_key) memory.exports.touch_key(7);
+		});
+
 		// QA: index.html#seed=N&keys=... replays commands (u d l r move, . wait/hide, f drop, e enter).
 		const qa = new URLSearchParams(location.hash.slice(1));
-		if (qa.has("seed") || qa.has("keys")) {
+		if (qa.has("seed") || qa.has("keys") || qa.has("tk")) {
 			const CMD = { u: 1, d: 2, l: 3, r: 4, ".": 5, f: 6, e: 7 };
 			const t = setInterval(() => {
 				if (!memory.exports || !memory.exports.qa_command) return;
@@ -140,6 +222,8 @@
 				for (const ch of qa.get("after") || "") if (CMD[ch]) memory.exports.qa_command(CMD[ch]);
 				// #mob=STAGE,TICKS forces the mob ending and plays it to that point (0 gather, 1 stab, 2 burn, 3 end)
 				if (qa.has("mob")) { const [st, tk] = qa.get("mob").split(",").map(Number); memory.exports.qa_mob_to(st, tk || 0); }
+				// #tk=8,2,... presses keys as the touch pad does (1-4 arrows, 5 hide, 6 drop, 7 enter, 8 menu, 9 mute)
+				if (qa.has("tk")) for (const k of qa.get("tk").split(",")) memory.exports.touch_key(parseInt(k, 10));
 			}, 20);
 		}
 	</script>

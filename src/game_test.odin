@@ -473,3 +473,33 @@ saucer_fright_counts_toward_the_mob :: proc(t: ^testing.T) {
 	testing.expect_value(t, g.people[0].panics, 1)
 	testing.expect_value(t, g.phase, Phase.Mob)
 }
+
+@(test)
+actions_ask_for_their_sounds :: proc(t: ^testing.T) {
+	g := empty_town({5, 11})
+	add_person(&g, {6, 11})
+	add_person(&g, {17, 1}) // someone else, so the day does not end in a picnic
+	command(&g, .Right)
+	testing.expect(t, .Welcome in g.sounds)
+	command(&g, .Drop)
+	testing.expect(t, .Drop in g.sounds)
+	testing.expect(t, .Welcome not_in g.sounds) // cleared each command
+	g.alien = {0, 8}
+	command(&g, .Left) // the map edge
+	testing.expect(t, .Bump in g.sounds)
+
+	// the mob: a gathering sound, then stabs, then fire
+	m := empty_town({8, 11})
+	add_person(&m, {12, 11}).panics = 1
+	add_person(&m, {12, 13})
+	command(&m, .Wait)
+	start_mob(&m)
+	testing.expect(t, .Mob in m.sounds)
+	heard: bit_set[Sound]
+	for _ in 0 ..< 200 {
+		if !mob_step(&m) { break }
+		heard += m.sounds
+	}
+	testing.expect(t, .Stab in heard)
+	testing.expect(t, .Fire in heard)
+}

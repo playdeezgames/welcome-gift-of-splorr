@@ -66,6 +66,9 @@ MOB_BURN_STEPS :: 14
 
 Command :: enum u8 { None, Up, Down, Left, Right, Wait, Drop, Confirm }
 
+// Sound effects this command (or mob beat) asked for; the page plays them. Order matches SOUND_FILES in web/index.html.
+Sound :: enum u8 { Welcome, Panic, Fire, Bump, Drop, Eat, Stare, Warn, Beam, Broadcast, Spoil, Mob, Stab, Picnic, Menu }
+
 Msg :: struct {
 	buf: [MSG_LEN]u8,
 	len: int,
@@ -101,6 +104,7 @@ Game :: struct {
 	rng:          u64,
 	msgs:         [MAX_MSGS]Msg,
 	msg_count:    int,
+	sounds:       bit_set[Sound],
 }
 
 // The town. The pond must stay a rectangle: the Urizen water set has edges and outer corners but no inner corners.
@@ -294,6 +298,7 @@ msg_text :: proc(g: ^Game, i: int) -> string { return string(g.msgs[i].buf[:g.ms
 
 // Returns true when the command used a turn (or changed the screen).
 command :: proc(g: ^Game, c: Command) -> bool {
+	g.sounds = {}
 	switch g.phase {
 	case .Title:
 		if c == .None { return false }
@@ -343,6 +348,7 @@ player_action :: proc(g: ^Game, c: Command) -> bool {
 		g.ground_count += 1
 		g.basket -= 1
 		say(g, "You set down a fruit and mean it.")
+		g.sounds += {.Drop}
 		return true
 	case:
 		return false
@@ -350,6 +356,7 @@ player_action :: proc(g: ^Game, c: Command) -> bool {
 	to := g.alien + d
 	if !in_bounds(to) {
 		say(g, "The town ends here. So does the map.")
+		g.sounds += {.Bump}
 		return true // every bump costs a turn (the user's choice, December 6, 2026)
 	}
 	if i := person_at(g, to); i >= 0 {
@@ -357,6 +364,7 @@ player_action :: proc(g: ^Game, c: Command) -> bool {
 		switch p.mood {
 		case .Calm, .Calmer, .Startled:
 			was_startled := p.mood == .Startled
+			g.sounds += {.Welcome}
 			p.mood = .Welcomed
 			p.timer = 0
 			g.basket -= 1
@@ -367,6 +375,7 @@ player_action :: proc(g: ^Game, c: Command) -> bool {
 			}
 		case .Panicked:
 			say(g, "They shriek and cover their face.")
+			g.sounds += {.Panic}
 		case .Welcomed:
 			say(g, "They wave their fruit at you.")
 		}
@@ -381,6 +390,7 @@ player_action :: proc(g: ^Game, c: Command) -> bool {
 		case .Water:  say(g, "The duck pond. You cannot swim.")
 		case .Saucer: say(g, "Your saucer. It has seen better days.")
 		}
+		g.sounds += {.Bump}
 		return true // every bump costs a turn
 	}
 	g.alien = to
@@ -414,6 +424,7 @@ townsfolk_turn :: proc(g: ^Game) {
 			}
 			if sees && p.mood == .Calm {
 				p.mood = .Startled // they stare for a turn first (the user's choice, December 6, 2026)
+				g.sounds += {.Stare}
 				p.timer = 1
 			} else if !seek_fruit(g, p, &to_fruit) {
 				wander(g, p)
@@ -438,6 +449,7 @@ frighten :: proc(g: ^Game, p: ^Person, turns: int) {
 	p.mood = .Panicked
 	p.timer = turns
 	p.panics += 1
+	g.sounds += {.Panic}
 }
 
 wander :: proc(g: ^Game, p: ^Person) {
@@ -499,6 +511,7 @@ eat_fruit :: proc(g: ^Game, p: ^Person) {
 	p.mood = .Calmer
 	p.timer = CALMER_TURNS
 	say(g, "Someone eats your fruit. Calmer now.")
+	g.sounds += {.Eat}
 }
 
 // Panic jumps from panicked people to calm ones nearby who can see them, one ring per turn.
@@ -548,6 +561,7 @@ spoil :: proc(g: ^Game) {
 	if g.basket > 0 {
 		g.basket -= 1
 		say(g, "A fruit in the basket goes soft.")
+		g.sounds += {.Spoil}
 	}
 }
 
@@ -585,6 +599,7 @@ mob_count :: proc(g: ^Game) -> int { return g.people_count - welcomed_count(g) }
 check_end :: proc(g: ^Game) {
 	if g.people_count > 0 && welcomed_count(g) == g.people_count {
 		g.picnic = true
+		g.sounds += {.Picnic}
 		g.phase = .Over
 	} else if mob_ready(g) {
 		start_mob(g)
@@ -600,6 +615,7 @@ start_mob :: proc(g: ^Game) {
 	g.mob = true
 	g.mob_stage = .Gather
 	g.mob_ticks = 0
+	g.sounds += {.Mob}
 	g.hidden = false
 	g.msg_count = 0
 	if g.mob_basket { say(g, "The last fruit is gone. So is patience.") }
@@ -610,6 +626,7 @@ start_mob :: proc(g: ^Game) {
 // One beat of the mob sequence. Returns false once it is over.
 mob_step :: proc(g: ^Game) -> bool {
 	if g.phase != .Mob { return false }
+	g.sounds = {}
 	g.mob_ticks += 1
 	switch g.mob_stage {
 	case .Gather:
@@ -642,6 +659,7 @@ mob_step :: proc(g: ^Game) -> bool {
 		}
 	case .Stab:
 		if g.mob_ticks == 3 { say(g, "Stab. Stab. Stab.") }
+		if g.mob_ticks >= 2 && g.mob_ticks % 2 == 0 { g.sounds += {.Stab} }
 		if g.mob_ticks >= MOB_STAB_STEPS {
 			g.alien_dead = true
 			g.mob_stage = .Burn
@@ -651,6 +669,7 @@ mob_step :: proc(g: ^Game) -> bool {
 		}
 	case .Burn:
 		if g.mob_ticks == 6 { say(g, "Somebody toasts a marshmallow.") }
+		if g.mob_ticks % 2 == 1 { g.sounds += {.Fire} }
 		if g.mob_ticks >= MOB_BURN_STEPS {
 			g.phase = .Over
 			return false
@@ -664,7 +683,7 @@ mob_step :: proc(g: ^Game) -> bool {
 saucer_turn :: proc(g: ^Game) {
 	if g.help_warn > 0 {
 		g.help_warn -= 1
-		if g.help_warn == 0 { do_help(g) }
+		if g.help_warn == 0 { do_help(g) } else { g.sounds += {.Warn} }
 		return
 	}
 	g.help_timer -= 1
@@ -672,6 +691,7 @@ saucer_turn :: proc(g: ^Game) {
 	g.help_timer = HELP_EVERY_MIN + rng_int(g, HELP_EVERY_MAX - HELP_EVERY_MIN + 1)
 	g.help_kind = .Tractor if rng_int(g, 2) == 0 else .Broadcast
 	g.help_warn = HELP_WARN_TURNS
+	g.sounds += {.Warn}
 	say(g, "The saucer would like to help.")
 }
 
@@ -680,8 +700,8 @@ do_help :: proc(g: ^Game) {
 	g.fx_turn = g.turn
 	switch g.help_kind {
 	case .None:
-	case .Tractor:   tractor_beam(g)
-	case .Broadcast: broadcast(g)
+	case .Tractor:   tractor_beam(g); g.sounds += {.Beam}
+	case .Broadcast: broadcast(g); g.sounds += {.Broadcast}
 	}
 	g.help_kind = .None
 }

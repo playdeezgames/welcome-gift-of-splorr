@@ -73,3 +73,11 @@ The user went through the day-1 [Claude] choices one at a time.
 - [Claude] Welcomed people are never grabbed and never panic at the saucer. Anyone it frightens counts as scared for the mob (the trigger is "everyone scared"); hiding protects only the alien, and the help never targets the alien.
 - [Claude] Drawn as a dotted gold beam from the saucer with a glow where the person stood and a ring where they landed, or three pink rings of sound and some music notes.
 - [user] The saucer's 2-turn warning stays as flavour: the countdown just builds dread, and nothing the player does changes what the saucer does (against Claude's recommendation to centre the help on the alien so moving off would matter).
+
+## December 6, 2026: finishing (the user: "make the rest of this game. commit and push as needed. make an itch page using chrome. enter the game jam.")
+
+- [Claude] Fifteen short sound effects made with the Anvil from PLAY text (tools/sounds.txt): a rising chime when someone takes a fruit, a falling yelp when anyone panics, a questioning two-note "?" for the stare, three beeps for the saucer's warning (each warning turn), a fast rising sweep for the tractor beam, a five-note jingle for the broadcast, a thud for bumps, a plop for dropping fruit, a munch when someone eats it, a sour two notes when a fruit spoils, a low four-note phrase when the pitchforks come out, stabs and fire crackle during the mob, and a jingle for the picnic. Volume 0.3. Sound starts on the first key or tap (browser rule).
+- [Claude] M toggles sound anywhere; the setting is remembered in the browser.
+- [Claude] Esc opens a pause menu: Resume, Sound on/off, How to play (the title screen's text), Restart the day (a fresh town, straight into play). The mob sequence pauses while the menu is open. The title screen gains one line, "Esc menu (M: sound)"; the deadpan intro is otherwise unchanged (the user's call).
+- [Claude] Touch screens get an on-screen pad under the picture: arrows with OK in the middle (Enter), Hide/wait, Drop fruit, Menu. Tapping the picture is Enter. The pad only shows on touch screens.
+- [Claude] The picture now zooms by whole device pixels rather than whole CSS pixels, so it fills a phone's width and stays crisp.

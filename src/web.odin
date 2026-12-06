@@ -19,6 +19,9 @@ foreign canvas {
 	// DINOBYTE 6x8 glyphs (code page 437), tinted
 	draw_text :: proc(x, y: i32, text: [^]u8, n: i32, rgb: i32) ---
 	draw_glyph :: proc(code: i32, x, y: i32, rgb: i32) ---
+	// play one of SOUND_FILES (index = Sound enum value); the page remembers the mute setting
+	play_sound :: proc(id: i32) ---
+	store_muted :: proc(muted: bool) ---
 }
 
 ctx: runtime.Context
@@ -35,22 +38,111 @@ main :: proc() {
 	js.add_window_event_listener(.Key_Down, nil, on_key)
 }
 
+// Every input, from the keyboard or the touch pad, becomes one of these.
+Key :: enum i32 { None, Up, Down, Left, Right, Space, Drop, Enter, Esc, Mute }
+
 on_key :: proc(e: js.Event) {
 	if e.kind != .Key_Down || e.key.repeat { return }
-	c: Command
+	k: Key
 	// the logical key first: remote desktops can send wrong e.code values (Gotchas)
 	switch e.key.key {
-	case "ArrowUp", "w", "W":    c = .Up
-	case "ArrowDown", "s", "S":  c = .Down
-	case "ArrowLeft", "a", "A":  c = .Left
-	case "ArrowRight", "d", "D": c = .Right
-	case " ":                    c = .Wait
-	case "f", "F":               c = .Drop
-	case "Enter":                c = .Confirm
+	case "ArrowUp", "w", "W":    k = .Up
+	case "ArrowDown", "s", "S":  k = .Down
+	case "ArrowLeft", "a", "A":  k = .Left
+	case "ArrowRight", "d", "D": k = .Right
+	case " ":                    k = .Space
+	case "f", "F":               k = .Drop
+	case "Enter":                k = .Enter
+	case "Escape":               k = .Esc
+	case "m", "M":               k = .Mute
 	case: return
 	}
 	js.event_prevent_default()
+	press(k)
+}
+
+// The touch pad's buttons call this (same numbers as Key).
+@(export)
+touch_key :: proc "c" (k: i32) {
+	context = ctx
+	if k > 0 && k <= i32(max(Key)) { press(Key(k)) }
+}
+
+// The page calls this once at load with the saved mute setting.
+@(export)
+set_muted :: proc "c" (m: bool) {
+	context = ctx
+	muted = m
+}
+
+muted: bool
+
+// --- the Esc menu: resume, sound, how to play, restart the day ---
+Menu :: enum { Closed, Open, How_To }
+MENU_ITEMS :: 4
+menu: Menu
+menu_sel: int
+
+press :: proc(k: Key) {
+	if k == .Mute { toggle_mute(); return }
+	switch menu {
+	case .How_To:
+		menu = .Open // any key goes back
+		sfx(.Menu)
+		return
+	case .Open:
+		#partial switch k {
+		case .Up:   menu_sel = (menu_sel + MENU_ITEMS - 1) % MENU_ITEMS; sfx(.Menu)
+		case .Down: menu_sel = (menu_sel + 1) % MENU_ITEMS; sfx(.Menu)
+		case .Esc:  menu = .Closed
+		case .Enter, .Space:
+			switch menu_sel {
+			case 0: menu = .Closed
+			case 1: toggle_mute()
+			case 2: menu = .How_To; sfx(.Menu)
+			case 3:
+				menu = .Closed
+				new_game(&game, rng_next(&game))
+				command(&game, .Confirm) // past the title, straight into a fresh day
+				play_sounds(&game)
+			}
+		}
+		return
+	case .Closed:
+	}
+	c: Command
+	switch k {
+	case .None, .Mute: return
+	case .Esc:
+		menu = .Open
+		menu_sel = 0
+		sfx(.Menu)
+		return
+	case .Up:    c = .Up
+	case .Down:  c = .Down
+	case .Left:  c = .Left
+	case .Right: c = .Right
+	case .Space: c = .Wait
+	case .Drop:  c = .Drop
+	case .Enter: c = .Confirm
+	}
 	command(&game, c)
+	play_sounds(&game)
+}
+
+toggle_mute :: proc() {
+	muted = !muted
+	store_muted(muted)
+	sfx(.Menu)
+}
+
+sfx :: proc(s: Sound) {
+	if !muted { play_sound(i32(s)) }
+}
+
+play_sounds :: proc(g: ^Game) {
+	for s in g.sounds { sfx(s) }
+	g.sounds = {}
 }
 
 // QA: the page replays `#keys=...` through this (u d l r . = wait, f = drop, e = enter).
@@ -70,11 +162,12 @@ qa_seed :: proc "c" (seed: i32) {
 step :: proc(dt: f64, c: runtime.Context) -> bool {
 	context = ctx
 	clock += dt
-	if game.phase == .Mob && !qa_hold {
+	if game.phase == .Mob && !qa_hold && menu == .Closed {
 		mob_timer += dt
 		for mob_timer >= MOB_BEAT {
 			mob_timer -= MOB_BEAT
 			mob_step(&game)
+			play_sounds(&game)
 		}
 	} else {
 		mob_timer = 0
@@ -166,10 +259,33 @@ draw :: proc(g: ^Game) {
 	case .Mob:   draw_play(g)
 	case .Over:  draw_play(g); draw_over(g)
 	}
+	switch menu {
+	case .Closed:
+	case .Open:   draw_menu()
+	case .How_To: clear_screen(0); draw_how_to(); centre(SCREEN_H - 18, "Any key: back", GOLD)
+	}
+}
+
+draw_menu :: proc() {
+	fill_rect(54, 70, 132, 84, 0x101010)
+	fill_rect(54, 70, 132, 1, GOLD)
+	fill_rect(54, 153, 132, 1, GOLD)
+	centre(78, "PAUSED", GOLD)
+	items := [MENU_ITEMS]string{"Resume", "Sound: on" if !muted else "Sound: off", "How to play", "Restart the day"}
+	for it, i in items {
+		y := 96 + i * 12
+		if i == menu_sel { text(66, y, ">", GOLD) }
+		text(78, y, it, INK if i == menu_sel else DIM)
+	}
 }
 
 draw_title :: proc(g: ^Game) {
 	buf: [64]u8
+	draw_how_to()
+	centre(SCREEN_H - 18, fmt.bprintf(buf[:], "Press any key"), GOLD)
+}
+
+draw_how_to :: proc() {
 	centre(20, "WELCOME GIFT OF SPLORR!!", GOLD)
 	centre(32, "We come in peace. Probably.", DIM)
 	draw_tile(T_SAUCER.x, T_SAUCER.y, 102, 48, 1, false)
@@ -186,12 +302,12 @@ draw_title :: proc(g: ^Game) {
 		"Arrows/WASD  walk (one step a turn)",
 		"Space        hide by a hedge or tree",
 		"F            drop a fruit as bait",
+		"Esc          menu (M: sound)",
 		"",
 		"The fruit spoils. When the basket",
 		"is empty, the day is over.",
 	}
 	for l, i in lines { text(18, 72 + i * 10, l, INK) }
-	centre(SCREEN_H - 18, fmt.bprintf(buf[:], "Press any key"), GOLD)
 }
 
 // Pick the pond piece from which of the four neighbours are also pond.

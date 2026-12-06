@@ -1,0 +1,17 @@
+# Sound effects, made with the Anvil (sound_export from PLAY text) on December 6, 2026.
+# Order matches the Sound enum in src/game.odin and SOUND_FILES in web/index.html.
+welcome    T180 O4 L16 C E G >C8
+panic      T255 O5 L64 C B A G F E D C
+fire       T255 O1 L64 C P64 E P32 C- P64 D P32 C P64 E- P32
+bump       T240 O1 L32 C
+drop       T200 O3 L32 G E
+eat        T220 O3 L32 E G E G
+stare      T200 O3 L16 G P32 >D8
+warn       T180 O5 L16 A P16 A P16 A
+beam       T255 O2 L64 C D E F G A B > C D E F G A B > C D E F G
+broadcast  T160 O3 L8 C E G E C4
+spoil      T120 O1 L16 E- C8
+mob        T120 O1 L8 C C D- C4
+stab       T255 O5 L64 C O1 C
+picnic     T150 O4 L8 C E G >C <G >C4
+menu       T240 O4 L64 E

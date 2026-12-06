@@ -45,6 +45,17 @@ Person :: struct {
 
 Phase :: enum u8 { Title, Play, Mob, Over }
 
+// The saucer's help (the user's December 4 call: keep it, telegraphed). Every so often it announces help,
+// warns for HELP_WARN_TURNS turns, then does one of two things. All numbers are provisional [Claude] choices.
+Help :: enum u8 { None, Tractor, Broadcast }
+HELP_EVERY_MIN  :: 25 // turns between helps, picked at random in this range
+HELP_EVERY_MAX  :: 40
+HELP_WARN_TURNS :: 2
+TRACTOR_RANGE_SQ :: 49 // the beam reaches townsfolk within 7 tiles of the saucer
+TRACTOR_DROP     :: 4  // and drops them up to this many tiles from where they stood
+BROADCAST_RANGE_SQ :: 36 // everyone within 6 tiles hears it, walls or not; it is loud
+WITNESS_RANGE_SQ :: 20 // seeing someone beamed up frightens you within sight range
+
 // The mob ending (the user's decision, December 5, 2026): once every townsperson who has not taken a fruit
 // has been frightened at least once today, they fetch pitchforks and torches. The sequence plays out in
 // `mob_step` calls (the page calls one every few frames; tests call them in a loop).
@@ -79,6 +90,13 @@ Game :: struct {
 	mob_ticks:    int,  // steps into the current stage
 	alien_dead:   bool,
 	mob_basket:   bool, // the mob came because the basket ran out, not because everyone was scared
+	help_timer:   int,  // turns until the saucer next offers help
+	help_warn:    int,  // turns of warning left (0 = no help coming)
+	help_kind:    Help, // what it is about to do
+	fx:           Help, // what it did this turn, for drawing
+	fx_turn:      int,
+	fx_from:      Pos,  // tractor beam: where the person was grabbed
+	fx_to:        Pos,  // and where they landed
 	saucer:       Pos,
 	rng:          u64,
 	msgs:         [MAX_MSGS]Msg,
@@ -147,6 +165,7 @@ new_game :: proc(g: ^Game, seed: u64) {
 	g.basket = START_FRUIT
 	g.spoil_timer = SPOIL_EVERY
 	for _ in 0 ..< PEOPLE { spawn_person(g) }
+	g.help_timer = HELP_EVERY_MIN + rng_int(g, HELP_EVERY_MAX - HELP_EVERY_MIN + 1)
 	g.phase = .Title
 }
 
@@ -372,6 +391,7 @@ end_turn :: proc(g: ^Game) {
 	g.turn += 1
 	townsfolk_turn(g)
 	spread_panic(g)
+	saucer_turn(g)
 	spoil(g)
 	check_end(g)
 }
@@ -637,4 +657,82 @@ mob_step :: proc(g: ^Game) -> bool {
 		}
 	}
 	return true
+}
+
+// --- the saucer's help ---
+
+saucer_turn :: proc(g: ^Game) {
+	if g.help_warn > 0 {
+		g.help_warn -= 1
+		if g.help_warn == 0 { do_help(g) }
+		return
+	}
+	g.help_timer -= 1
+	if g.help_timer > 0 { return }
+	g.help_timer = HELP_EVERY_MIN + rng_int(g, HELP_EVERY_MAX - HELP_EVERY_MIN + 1)
+	g.help_kind = .Tractor if rng_int(g, 2) == 0 else .Broadcast
+	g.help_warn = HELP_WARN_TURNS
+	say(g, "The saucer would like to help.")
+}
+
+do_help :: proc(g: ^Game) {
+	g.fx = g.help_kind
+	g.fx_turn = g.turn
+	switch g.help_kind {
+	case .None:
+	case .Tractor:   tractor_beam(g)
+	case .Broadcast: broadcast(g)
+	}
+	g.help_kind = .None
+}
+
+dist_sq :: proc(a, b: Pos) -> int { d := a - b; return d.x * d.x + d.y * d.y }
+
+// Anyone not welcomed panics (welcomed people never do). Returns true if they were not already panicking.
+saucer_fright :: proc(g: ^Game, p: ^Person) -> bool {
+	if p.mood == .Welcomed { return false }
+	was := p.mood == .Panicked
+	frighten(g, p, PANIC_TURNS)
+	return !was
+}
+
+// Grab the nearest townsperson in reach, lift them, set them down a few tiles away. They panic, and so does
+// everyone who saw it.
+tractor_beam :: proc(g: ^Game) {
+	best, best_d := -1, TRACTOR_RANGE_SQ + 1
+	for i in 0 ..< g.people_count {
+		p := g.people[i]
+		if p.mood == .Welcomed { continue }
+		if d := dist_sq(p.pos, g.saucer); d < best_d { best, best_d = i, d }
+	}
+	if best < 0 {
+		g.fx = .None
+		say(g, "The tractor beam lifts a duck. Gently.")
+		return
+	}
+	p := &g.people[best]
+	from := p.pos
+	to := from
+	for _ in 0 ..< 200 { // capped (see Gotchas)
+		q := from + Pos{rng_int(g, 2 * TRACTOR_DROP + 1) - TRACTOR_DROP, rng_int(g, 2 * TRACTOR_DROP + 1) - TRACTOR_DROP}
+		if q != from && dist_sq(q, from) >= 4 && free_for_person(g, q) { to = q; break }
+	}
+	p.pos = to
+	g.fx_from, g.fx_to = from, to
+	saucer_fright(g, p)
+	for i in 0 ..< g.people_count {
+		if i == best { continue }
+		w := &g.people[i]
+		if dist_sq(w.pos, from) <= WITNESS_RANGE_SQ && can_see(g, w.pos, from) { saucer_fright(g, w) }
+	}
+	say(g, "A tractor beam helps someone. Upward.")
+}
+
+// A loud message for everyone near the saucer.
+broadcast :: proc(g: ^Game) {
+	for i in 0 ..< g.people_count {
+		p := &g.people[i]
+		if dist_sq(p.pos, g.saucer) <= BROADCAST_RANGE_SQ { saucer_fright(g, p) }
+	}
+	say(g, "The saucer broadcasts: WE COME IN PEACE.")
 }

@@ -88,6 +88,15 @@ clock: f64     // seconds since load, for flicker
 mob_timer: f64
 MOB_BEAT :: 0.22 // seconds per mob_step
 
+// QA only (screenshots): make the saucer about to help (kind 1 tractor, 2 broadcast) in `warn` turns.
+@(export)
+qa_help :: proc "c" (kind, warn: i32) {
+	context = ctx
+	if warn == 0 { game.help_timer = 1; return } // announce on the next turn, as in play
+	game.help_kind = Help(kind)
+	game.help_warn = int(warn)
+}
+
 qa_hold: bool // QA: freeze the mob sequence where qa_mob_to left it
 
 // QA only (screenshots): start the mob now, then play it up to a stage and beat (stage 3 = to the end).
@@ -241,6 +250,7 @@ draw_play :: proc(g: ^Game) {
 		case .Startled: draw_glyph('?', gx, gy, GOLD)
 		}
 	}
+	draw_help(g)
 	draw_alien(g)
 	if g.mob && (g.mob_stage == .Burn || g.alien_dead) { draw_fire(g) }
 
@@ -255,6 +265,63 @@ draw_play :: proc(g: ^Game) {
 	base := MAP_Y + H * TILE + 4
 	for i in 0 ..< g.msg_count { text(2, base + i * 9, msg_text(g, i), INK) }
 }
+
+tile_centre :: proc(p: Pos) -> (i32, i32) { return i32(p.x * TILE + TILE / 2), i32(MAP_Y + p.y * TILE + TILE / 2) }
+
+// The saucer's warning light and countdown, and this turn's help.
+draw_help :: proc(g: ^Game) {
+	sx, sy := tile_centre(g.saucer)
+	if g.help_warn > 0 && g.phase == .Play {
+		blink := i32(clock * 4) % 2 == 0
+		fill_rect(sx - 1, sy - 9, 3, 3, RED if blink else GOLD)
+		fill_rect(sx - 4, sy + 7, 9, 10, 0x000000)
+		draw_glyph(i32('0') + i32(g.help_warn), sx - 2, sy + 8, GOLD)
+	}
+	if g.fx == .None || g.fx_turn != g.turn || g.phase != .Play { return }
+	switch g.fx {
+	case .None:
+	case .Tractor:
+		// a dotted beam from the saucer to where they stood, a glow there, a ring where they landed
+		fx, fy := tile_centre(g.fx_from)
+		steps := max(abs(fx - sx), abs(fy - sy)) / 2
+		for k in 0 ..= steps {
+			px := sx + (fx - sx) * k / max(steps, 1)
+			py := sy + (fy - sy) * k / max(steps, 1)
+			fill_rect(px, py, 2, 2, GOLD)
+		}
+		for r in 0 ..< 3 { fill_rect(fx - 5 + i32(r) * 2, fy - 6 - i32(r) * 3, 11 - i32(r) * 4, 1, GOLD) }
+		tx, ty := tile_centre(g.fx_to)
+		ring(tx, ty, 8, GOLD)
+	case .Broadcast:
+		// sound rings out to the edge of who hears it, and a few notes
+		ring(sx, sy, 24, PINK)
+		ring(sx, sy, 48, PINK)
+		ring(sx, sy, 72, PINK)
+		draw_glyph(14, sx - 18, sy - 14, PINK)
+		draw_glyph(13, sx + 12, sy - 10, PINK)
+		draw_glyph(14, sx - 8, sy + 14, PINK)
+	}
+}
+
+// A dotted circle.
+ring :: proc(cx, cy, r: i32, rgb: i32) {
+	n := max(r, 8)
+	for k in 0 ..< n {
+		a := f32(k) / f32(n) * 6.2831853
+		py := cy + i32(f32(r) * sin_approx(a))
+		if py < MAP_Y || py >= MAP_Y + H * TILE { continue } // stay on the map
+		fill_rect(cx + i32(f32(r) * cos_approx(a)), py, 1, 1, rgb)
+	}
+}
+
+// Small trig without core:math (Bhaskara-style approximation is plenty for dots).
+sin_approx :: proc(x: f32) -> f32 {
+	x := x
+	for x > 3.14159265 { x -= 6.2831853 }
+	for x < -3.14159265 { x += 6.2831853 }
+	return 1.27323954 * x - 0.405284735 * x * abs(x)
+}
+cos_approx :: proc(x: f32) -> f32 { return sin_approx(x + 1.5707963) }
 
 draw_alien :: proc(g: ^Game) {
 	ax := i32(g.alien.x * TILE)

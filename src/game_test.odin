@@ -410,3 +410,66 @@ a_startled_person_can_still_be_greeted :: proc(t: ^testing.T) {
 	testing.expect_value(t, p.panics, 0) // greeted before running: never counted as scared
 	testing.expect_value(t, g.basket, START_FRUIT - 1)
 }
+
+@(test)
+saucer_warns_two_turns_before_helping :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	add_person(&g, {3, 13})
+	g.help_timer = 1
+	command(&g, .Wait)
+	testing.expect_value(t, g.help_warn, HELP_WARN_TURNS)
+	testing.expect(t, g.help_kind != .None)
+	found := false
+	for i in 0 ..< g.msg_count { if msg_text(&g, i) == "The saucer would like to help." { found = true } }
+	testing.expect(t, found)
+	command(&g, .Wait)
+	testing.expect_value(t, g.help_warn, 1)
+	testing.expect_value(t, g.fx, Help.None) // nothing yet
+	command(&g, .Wait)
+	testing.expect_value(t, g.help_warn, 0)
+	testing.expect_value(t, g.help_kind, Help.None)
+	testing.expect(t, g.help_timer >= HELP_EVERY_MIN - 2 && g.help_timer <= HELP_EVERY_MAX)
+}
+
+@(test)
+tractor_beam_moves_and_frightens :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	victim := add_person(&g, {14, 6}) // 2 or so tiles from the saucer at (16,4)
+	witness := add_person(&g, {12, 6})
+	far := add_person(&g, {2, 13})
+	happy := add_person(&g, {15, 6}, .Welcomed)
+	happy_pos := happy.pos
+	tractor_beam(&g)
+	// the welcomed one is nearer, but welcomed people are left alone
+	testing.expect_value(t, happy.pos, happy_pos)
+	testing.expect(t, victim.pos != Pos{14, 6})
+	testing.expect(t, dist_sq(victim.pos, {14, 6}) <= 2 * TRACTOR_DROP * TRACTOR_DROP)
+	testing.expect(t, walkable(terrain_at(&g, victim.pos)))
+	testing.expect_value(t, victim.mood, Mood.Panicked)
+	testing.expect_value(t, victim.panics, 1)
+	testing.expect_value(t, witness.mood, Mood.Panicked)
+	testing.expect_value(t, far.mood, Mood.Calm)
+	testing.expect_value(t, happy.mood, Mood.Welcomed)
+}
+
+@(test)
+broadcast_frightens_everyone_near_the_saucer :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	near := add_person(&g, {19, 8})  // behind houses, but it is loud
+	far := add_person(&g, {3, 13})
+	broadcast(&g)
+	testing.expect_value(t, near.mood, Mood.Panicked)
+	testing.expect_value(t, far.mood, Mood.Calm)
+}
+
+// Hiding protects only the alien: people the saucer frightens count toward the mob.
+@(test)
+saucer_fright_counts_toward_the_mob :: proc(t: ^testing.T) {
+	g := empty_town(FAR)
+	add_person(&g, {18, 5})
+	g.help_warn = 1
+	g.help_kind = .Broadcast
+	command(&g, .Wait) // hiding by the tree at (0,14), far out of anyone's sight
+	testing.expect_value(t, g.people[0].panics, 1)
+	testing.expect_value(t, g.phase, Phase.Mob)
+}

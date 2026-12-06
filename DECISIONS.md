@@ -62,3 +62,13 @@ The user went through the day-1 [Claude] choices one at a time.
 - [user] Basket of 15 fruit, one spoiling every 12 turns (a day of about 180 turns): keep (against Claude's recommendation of a day of about 90 turns).
 - [user] Tiles, green kept for the alien only, 240 by 240 screen at whole-number zoom: keep (Claude's choice).
 - (The "called the newspaper" tally line was already removed with the quiet ending on December 5.)
+
+### The saucer's help (built December 6, 2026; all [Claude], provisional)
+
+- [user] (December 4) Keep the saucer's unasked help, telegraphed a turn or two ahead. The user said "take the next step" on December 6.
+- [Claude] Every 25 to 40 turns (random each time, first one at turn 25 to 40), the saucer says "The saucer would like to help." and shows a blinking light with a countdown under it for 2 turns, then helps. No help during the mob or after the day ends.
+- [Claude] Two helps, chosen at random when the warning starts (the warning does not say which):
+  - Tractor beam: grabs the nearest townsperson within 7 tiles of the saucer who has not taken a fruit, and sets them down 2 to 4 tiles away. They panic, and so does everyone who could see the spot within sight range. "A tractor beam helps someone. Upward." With nobody in reach: "The tractor beam lifts a duck. Gently."
+  - Broadcast: everyone within 6 tiles of the saucer panics, walls or not. "The saucer broadcasts: WE COME IN PEACE."
+- [Claude] Welcomed people are never grabbed and never panic at the saucer. Anyone it frightens counts as scared for the mob (the trigger is "everyone scared"); hiding protects only the alien, and the help never targets the alien.
+- [Claude] Drawn as a dotted gold beam from the saucer with a glow where the person stood and a ring where they landed, or three pink rings of sound and some music notes.

@@ -135,6 +135,9 @@
 				clearInterval(t);
 				if (qa.has("seed")) memory.exports.qa_seed(parseInt(qa.get("seed"), 10) | 0);
 				for (const ch of qa.get("keys") || "") if (CMD[ch]) memory.exports.qa_command(CMD[ch]);
+				// #help=KIND,WARN sets the saucer about to help; #after=... keys replayed after that
+				if (qa.has("help")) { const [k, w] = qa.get("help").split(",").map(Number); memory.exports.qa_help(k, w); }
+				for (const ch of qa.get("after") || "") if (CMD[ch]) memory.exports.qa_command(CMD[ch]);
 				// #mob=STAGE,TICKS forces the mob ending and plays it to that point (0 gather, 1 stab, 2 burn, 3 end)
 				if (qa.has("mob")) { const [st, tk] = qa.get("mob").split(",").map(Number); memory.exports.qa_mob_to(st, tk || 0); }
 			}, 20);

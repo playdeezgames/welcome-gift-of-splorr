@@ -238,6 +238,7 @@ draw_play :: proc(g: ^Game) {
 		case .Panicked: draw_glyph('!', gx, gy, RED)
 		case .Calmer:   draw_glyph(14, gx, gy, GREEN) // music note
 		case .Welcomed: draw_glyph(3, gx, gy, PINK)   // heart
+		case .Startled: draw_glyph('?', gx, gy, GOLD)
 		}
 	}
 	draw_alien(g)

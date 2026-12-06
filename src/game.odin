@@ -32,6 +32,7 @@ Mood :: enum u8 {
 	Panicked, // runs from you; counts down to Calm once you are out of sight
 	Calmer,   // ate a dropped fruit: will not panic at you for a while
 	Welcomed, // took a fruit from you; stays calm for the rest of the day
+	Startled, // just saw you: frozen for one turn (a "?"), then panics; walking into them now still greets them
 }
 
 Person :: struct {
@@ -330,16 +331,21 @@ player_action :: proc(g: ^Game, c: Command) -> bool {
 	to := g.alien + d
 	if !in_bounds(to) {
 		say(g, "The town ends here. So does the map.")
-		return false
+		return true // every bump costs a turn (the user's choice, December 6, 2026)
 	}
 	if i := person_at(g, to); i >= 0 {
 		p := &g.people[i]
 		switch p.mood {
-		case .Calm, .Calmer:
+		case .Calm, .Calmer, .Startled:
+			was_startled := p.mood == .Startled
 			p.mood = .Welcomed
 			p.timer = 0
 			g.basket -= 1
-			say(g, "They take a fruit. Welcome accepted!")
+			if was_startled {
+				say(g, "Too stunned to run, they take a fruit.")
+			} else {
+				say(g, "They take a fruit. Welcome accepted!")
+			}
 		case .Panicked:
 			say(g, "They shriek and cover their face.")
 		case .Welcomed:
@@ -356,7 +362,7 @@ player_action :: proc(g: ^Game, c: Command) -> bool {
 		case .Water:  say(g, "The duck pond. You cannot swim.")
 		case .Saucer: say(g, "Your saucer. It has seen better days.")
 		}
-		return false
+		return true // every bump costs a turn
 	}
 	g.alien = to
 	return true
@@ -387,11 +393,15 @@ townsfolk_turn :: proc(g: ^Game) {
 				if p.timer <= 0 { p.mood = .Calm }
 			}
 			if sees && p.mood == .Calm {
-				frighten(g, p, PANIC_TURNS)
-				flee(g, p, &from_alien)
+				p.mood = .Startled // they stare for a turn first (the user's choice, December 6, 2026)
+				p.timer = 1
 			} else if !seek_fruit(g, p, &to_fruit) {
 				wander(g, p)
 			}
+		case .Startled:
+			// the stare is over: now they count as frightened, and run
+			frighten(g, p, PANIC_TURNS)
+			flee(g, p, &from_alien)
 		case .Panicked:
 			flee(g, p, &from_alien)
 			if sees || (!g.hidden && can_see(g, p.pos, g.alien)) {

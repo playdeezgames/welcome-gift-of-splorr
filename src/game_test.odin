@@ -78,14 +78,16 @@ alien_moves_one_tile_per_press :: proc(t: ^testing.T) {
 }
 
 @(test)
-bumping_scenery_takes_no_turn :: proc(t: ^testing.T) {
+// Every bump costs a turn, scenery and the map edge included (the user's choice, December 6, 2026).
+bumping_scenery_costs_a_turn :: proc(t: ^testing.T) {
 	g := empty_town({1, 7}) // the house at (0,8)-(1,9) is just below
-	testing.expect(t, !command(&g, .Down))
+	testing.expect(t, command(&g, .Down))
 	testing.expect_value(t, g.alien, Pos{1, 7})
-	testing.expect_value(t, g.turn, 0)
+	testing.expect_value(t, g.turn, 1)
 	g.alien = {0, 0 + 2} // (0,2), map edge to the left
-	testing.expect(t, !command(&g, .Left))
-	testing.expect_value(t, g.turn, 0)
+	testing.expect(t, command(&g, .Left))
+	testing.expect_value(t, g.alien, Pos{0, 2})
+	testing.expect_value(t, g.turn, 2)
 }
 
 @(test)
@@ -103,6 +105,10 @@ being_seen_frightens_and_they_flee :: proc(t: ^testing.T) {
 	g := empty_town({3, 8})
 	p := add_person(&g, {5, 8})
 	command(&g, .Wait) // no cover at (3,8): you are just standing there
+	testing.expect_value(t, p.mood, Mood.Startled) // they stare for a turn first
+	testing.expect_value(t, p.pos, Pos{5, 8})
+	testing.expect_value(t, p.panics, 0)
+	command(&g, .Wait)
 	testing.expect_value(t, p.mood, Mood.Panicked)
 	testing.expect_value(t, p.panics, 1)
 	d := p.pos - g.alien
@@ -332,7 +338,7 @@ mob_frequency_report :: proc(t: ^testing.T) {
 	Policy :: enum { Random, Greeter }
 	for policy in Policy {
 		DAYS :: 300
-		mobs, turn_sum, picnics, basket_out, welcomed_sum := 0, 0, 0, 0, 0
+		mobs, turn_sum, picnics, basket_out, welcomed_sum, stunned_sum := 0, 0, 0, 0, 0, 0
 		for seed in u64(1) ..= DAYS {
 			g: Game
 			new_game(&g, seed * 104729)
@@ -347,15 +353,20 @@ mob_frequency_report :: proc(t: ^testing.T) {
 				case .Greeter:
 					cmd = greeter_move(&g)
 				}
+				stunned_before := 0
+				for i in 0 ..< g.people_count { if g.people[i].mood == .Startled { stunned_before += 1 } }
+				w0 := welcomed_count(&g)
 				if !command(&g, cmd) { command(&g, .Wait) }
+				// a welcome this turn of someone who was startled: count the "?" greetings
+				if welcomed_count(&g) > w0 && stunned_before > 0 && g.msg_count > 0 && msg_text(&g, 0) == "Too stunned to run, they take a fruit." { stunned_sum += 1 }
 			}
 			welcomed_sum += welcomed_count(&g)
 			if g.phase == .Mob && !g.mob_basket { mobs += 1; turn_sum += g.turn }
 			else if g.phase == .Mob { basket_out += 1 }
 			else if g.picnic { picnics += 1 }
 		}
-		fmt.printfln("mob report, %v player, %d days: mob because everyone was scared %d (mean turn %.1f), mob because the basket ran out %d, picnic %d, other %d, welcomed %.2f a day",
-			policy, DAYS, mobs, f64(turn_sum) / f64(max(mobs, 1)), basket_out, picnics, DAYS - mobs - basket_out - picnics, f64(welcomed_sum) / DAYS)
+		fmt.printfln("mob report, %v player, %d days: mob because everyone was scared %d (mean turn %.1f), mob because the basket ran out %d, picnic %d, other %d, welcomed %.2f a day (%d of them while startled)",
+			policy, DAYS, mobs, f64(turn_sum) / f64(max(mobs, 1)), basket_out, picnics, DAYS - mobs - basket_out - picnics, f64(welcomed_sum) / DAYS, stunned_sum)
 		testing.expect_value(t, mobs + basket_out + picnics, DAYS) // every day ends in the mob or the picnic
 	}
 }
@@ -385,4 +396,17 @@ greeter_move :: proc(g: ^Game) -> Command {
 		if dq >= 0 && (here < 0 || dq < here) && person_at(g, q) < 0 { return cmds[k] }
 	}
 	return .Wait
+}
+
+@(test)
+a_startled_person_can_still_be_greeted :: proc(t: ^testing.T) {
+	g := empty_town({3, 8})
+	p := add_person(&g, {4, 8})
+	add_person(&g, {17, 1}) // someone else, so it is not a picnic
+	command(&g, .Wait)
+	testing.expect_value(t, p.mood, Mood.Startled)
+	command(&g, .Right) // the one-turn chance
+	testing.expect_value(t, p.mood, Mood.Welcomed)
+	testing.expect_value(t, p.panics, 0) // greeted before running: never counted as scared
+	testing.expect_value(t, g.basket, START_FRUIT - 1)
 }

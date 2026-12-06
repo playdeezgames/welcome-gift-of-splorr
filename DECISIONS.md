@@ -44,3 +44,21 @@ Every design choice, dated, tagged with who made it. **[user]** is TheGrumpyGame
 - [user] **An empty basket brings the mob too.** The mob came on only 13% (random keys) to 39% (walking at people) of simulated days, the rest ending in the quiet tally when the basket spoiled; the user picked "Empty basket brings the mob": every day not won by the picnic ends in stabby, burning death.
 - [Claude] When the basket runs out, everyone not welcomed joins the mob, frightened or not, so "12 of 12 grabbed a pitchfork" stays true. That end screen adds "The basket ran out first." and "N of 12 had been frightened."; its first message line is "The last fruit is gone. So is patience." The quiet "THE DAY IS OVER" tally and its "called the newspaper" line are gone (no day can reach them now).
 - [user] "Stay deadpan." The title-screen hint stays as it is ("Walk into a calm townsperson to give them a fruit. If they see you first, they run."), even though walking up to people almost never works.
+
+## December 6, 2026: the user's review of Claude's provisional choices
+
+The user went through the day-1 [Claude] choices one at a time.
+
+- [user] Town layout as drawn, 12 townsfolk starting out of sight and at least 6 steps away: keep (Claude's choice).
+- [user] Sight about 4.5 tiles all round, no facing direction: keep (Claude's choice).
+- [user] **Change:** a townsperson who sees you first freezes for a turn (a "?" over their head), then panics and runs on the next turn. Walking into them during that turn still greets them: a one-turn chance. (Claude had them run the same turn.)
+- [Claude] A frozen person who is greeted never counts as frightened for the mob; one who goes on to run does. Panic caught from a neighbour skips the stare and starts at once. The greeting line for a frozen person is "Too stunned to run, they take a fruit."
+- [user] Panic lasts 6 turns after they lose sight of you: keep (Claude's choice).
+- [user] **Change, against Claude's recommendation:** every bump costs a turn, houses, hedges, trees, the pond, the saucer and the map edge as well as people, like Robokitteh. (Claude had made scenery bumps free.) Refused fruit drops (no fruit, or fruit already on the tile) still cost nothing: they are not bumps.
+- [user] Hiding means standing beside a hedge or tree, hidden until your next action; Space away from cover waits: keep (against Claude's recommendation of explicit multi-turn hiding).
+- [user] Fruit bait: lures from 7 steps, calms for 10 turns, one fruit per tile: keep (Claude's choice).
+- [user] Panic spreads 2 tiles to anyone who can see it, for 4 turns, and counts toward the mob: keep (Claude's choice).
+- [user] Welcomed people soothe neighbours, never panic again and never join the mob: keep (Claude's choice).
+- [user] Basket of 15 fruit, one spoiling every 12 turns (a day of about 180 turns): keep (against Claude's recommendation of a day of about 90 turns).
+- [user] Tiles, green kept for the alien only, 240 by 240 screen at whole-number zoom: keep (Claude's choice).
+- (The "called the newspaper" tally line was already removed with the quiet ending on December 5.)

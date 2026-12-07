@@ -1,5 +1,7 @@
 # Welcome Gift of SPLORR!! is out (Honest AI Jam)
 
+Posted December 7, 2026: https://thegrumpygamedev.itch.io/welcome-gift-of-splorr/devlog/1839469/welcome-gift-of-splorr-is-out-honest-ai-jam
+
 Type: Major update (itch has no release type)
 
 A friendly alien crash-lands in a small town with a basket of fruit and the best of intentions. The town is not ready.
